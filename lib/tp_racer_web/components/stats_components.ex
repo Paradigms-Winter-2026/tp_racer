@@ -74,6 +74,9 @@ defmodule TpRacerWeb.StatsComponents do
 
   def games(assigns) do
     # TODO: add filter for games completed
+    # plan is to add params in the url and
+    # reload the page everytime it is changed
+    # default is nothing (no params)
     ~H"""
     <div class="flex flex-col">
       <p class="text-xl my-2">games</p>
