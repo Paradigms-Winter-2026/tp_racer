@@ -1,5 +1,6 @@
 defmodule TpRacerWeb.StatsLive do
   use TpRacerWeb, :live_view
+  import TpRacerWeb.StatsComponents
 
   def mount(_params, _session, socket) do
     opts = [
