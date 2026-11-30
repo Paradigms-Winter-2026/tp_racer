@@ -33,11 +33,18 @@ defmodule TpRacerWeb.StatsLive do
       ]
     ]
 
-    socket = socket 
+    socket =
+      socket
       |> assign(:filter, "all")
-    socket = Enum.reduce(
-      opts, socket, fn {key, val}, acc -> assign(acc, key, val) end
-    ) |> assign(:filtered_games, opts[:games])
+
+    socket =
+      Enum.reduce(
+        opts,
+        socket,
+        fn {key, val}, acc -> assign(acc, key, val) end
+      )
+      |> assign(:filtered_games, opts[:games])
+
     {:ok, socket}
   end
 

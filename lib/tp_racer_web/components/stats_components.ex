@@ -80,11 +80,11 @@ defmodule TpRacerWeb.StatsComponents do
         <p class="text-xl my-2">games</p>
         <form class="mt-2.5" phx-change="filter">
           <select name="completed" class="text-sm">
-          <option value="all" selected={@filter == "all"}>all</option>
-          <option value="completed" selected={@filter == "completed"}>completed</option>
-          <option value="incomplete" selected={@filter == "incomplete"}>incomplete</option>
-        </select>
-      </form>
+            <option value="all" selected={@filter == "all"}>all</option>
+            <option value="completed" selected={@filter == "completed"}>completed</option>
+            <option value="incomplete" selected={@filter == "incomplete"}>incomplete</option>
+          </select>
+        </form>
       </div>
       <table>
         <tr>
