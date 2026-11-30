@@ -70,16 +70,22 @@ defmodule TpRacerWeb.StatsComponents do
   @doc """
     A table of games
   """
-  attr :games, :list, required: true
+  attr :filtered_games, :list, required: true
+  attr :filter, :string, default: "all"
 
   def games(assigns) do
-    # TODO: add filter for games completed
-    # plan is to add params in the url and
-    # reload the page everytime it is changed
-    # default is nothing (no params)
     ~H"""
     <div class="flex flex-col">
-      <p class="text-xl my-2">games</p>
+      <div class="flex flex-row gap-10">
+        <p class="text-xl my-2">games</p>
+        <form class="mt-2.5" phx-change="filter">
+          <select name="completed" class="text-sm">
+          <option value="all" selected={@filter == "all"}>all</option>
+          <option value="completed" selected={@filter == "completed"}>completed</option>
+          <option value="incomplete" selected={@filter == "incomplete"}>incomplete</option>
+        </select>
+      </form>
+      </div>
       <table>
         <tr>
           <th class="text-left">wpm</th>
@@ -87,7 +93,7 @@ defmodule TpRacerWeb.StatsComponents do
           <th class="text-left">accuracy</th>
           <th class="text-left">date</th>
         </tr>
-        <%= for {game, index} <- Enum.with_index(@games) do %>
+        <%= for {game, index} <- Enum.with_index(@filtered_games) do %>
           <.game_info {game} index={index} />
         <% end %>
       </table>
