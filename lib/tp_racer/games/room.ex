@@ -1,21 +1,30 @@
 # Verify Supervisor creates/autoclose room
 #
+# docker compose exec web iex -S mix
+#
+# ### Room start
+#
 # alias TpRacer.Games.{Room, RoomSupervisor}
 # {:ok, code} = RoomSupervisor.open_room(1)
 # Room.exists?(code)    # => true
 # wait 60 seconds
 # Room.exists?(code)    # => false
 #
-# {:ok, code} = RoomSupervisor.open_room(1)
-# Room.join(code, %{id: 1, email: "bread@example.com"})
+#
+# ### Guest/Account join
+#
+# me = Player.guest("abc2xyz", "bread")
+# dude = Player.from_user(%{id: 7, email: "dude@example.com"})
+# {:ok, code} = RoomSupervisor.open_room(me.id)
+# Room.join(code, me)
 # friend = spawn(fn -> Process.sleep(:infinity) end)
-# Room.join(code, %{id: 2, email: "dough@example.com"}, dough)
+# Room.join(code, pal, friend)
 # Room.snapshot(code).players
-# # => [%{id: 1, name: "bread"}, %{id: 2, name: "dough"}]
+# => [%{guest: true, id: "guest:abc2xyz", name: "bread"},
+#     %{guest: false, id: "user:7", name: "dude"}]
 # Room.leave(code)
-# Room.snapshot(code).host_id    # => 2   (dough became host)
-# Process.exit(friend, :kill)
-# Room.exists?(code)             # => false (last player left)
+# => "user:7"
+# Room.snapshot(code).host_id
 
 defmodule TpRacer.Games.Room do
   @moduledoc """
@@ -30,6 +39,7 @@ defmodule TpRacer.Games.Room do
   # and its players wouldn't know they need to rejoin.
   use GenServer, restart: :temporary
   require Logger
+  alias TpRacer.Games.Player
 
   @registry TpRacer.Games.RoomRegistry
   @empty_timeout_ms 60_000
@@ -47,8 +57,8 @@ defmodule TpRacer.Games.Room do
   @doc "Returns `true` when a room with `code` is open"
   def exists?(code), do: Registry.lookup(@registry, code) != []
 
-  @doc "Adds a `user` as `pid` (default is the caller) and returns the room snapshot"
-  def join(code, user, pid \\ self()), do: call(code, {:join, user, pid})
+  @doc "Adds a `player` as `pid` (default is the caller) and returns the room snapshot"
+  def join(code, %Player{}, pid \\ self()), do: call(code, {:join, player, pid})
 
   @doc "Removes the player represented by `pid` (default is the caller)"
   def leave(code, pid \\ self()), do: call(code, {:leave, pid})
@@ -85,23 +95,24 @@ defmodule TpRacer.Games.Room do
   @impl true
   def handle_call({:join, user, pid}, _from, state) do
     cond do
-      Map.has_key?(state.players, user.id) ->
+      Map.has_key?(state.players, player.id) ->
         # Same user again, swap for new pid
-        state = replace_pid(state, user.id, pid)
+        state = replace_pid(state, player.id, pid)
         {:reply, {:ok, to_snapshot(state)}, state}
 
       map_size(state.players) >= @max_players ->
         {:reply, {:error, :room_full}, state}
 
       true ->
-        player = %{
-          name: display_name(user),
+        entry = %{
+          name: player.name,
+          player_id: player.player_id,
           pid: pid,
           monitor: Process.monitor(pid),
           joined: System.unique_integer([:monotonic])
         }
 
-        state = %{state | players: Map.put(state.players, user.id, player)}
+        state = %{state | players: Map.put(state.players, player.id, entry)}
         Logger.info("#{player.name} joined room #{state.code}")
         {:reply, {:ok, to_snapshot(state)}, state}
     end
@@ -116,7 +127,7 @@ defmodule TpRacer.Games.Room do
   def handle_cast({:leave, pid}, state) do
     case find_player_by(state, :pid, pid) do
       nil -> {:no_reply, state}
-      user_id -> state |> remove_player(user_id) |> continue_or_stop()
+      player_id -> state |> remove_player(player_id) |> continue_or_stop()
     end
   end
 
@@ -129,19 +140,19 @@ defmodule TpRacer.Games.Room do
   def handle_info({:DOWN, reference, :process, _pid, _reason}, state) do
     case find_player_by(state, :monitor, reference) do
       nil -> {:no_reply, state}
-      user_id -> state |> remove_player(user_id) |> continue_or_stop()
+      player_id -> state |> remove_player(player_id) |> continue_or_stop()
     end
   end
 
-  defp replace_pid(state, user_id, pid) do
-    player = Map.fetch!(state.players, user_id)
+  defp replace_pid(state, player_id, pid) do
+    player = Map.fetch!(state.players, player_id)
     Process.demonitor(player.monitor, [:flush])
     player = %{player | pid: pid, monitor: Process.monitor(pid)}
-    %{state | players: Map.put(state.players, user_id, player)}
+    %{state | players: Map.put(state.players, player_id, player)}
   end
 
-  defp remove_player(state, user_id) do
-    {player, players} = Map.pop(state.players, user_id)
+  defp remove_player(state, player_id) do
+    {player, players} = Map.pop(state.players, player_id)
     Process.demonitor(player.monitor, [:flush])
     Logger.info("#{player.name} left room #{state.code}")
     promote_host(%{state | players: players})
@@ -166,16 +177,9 @@ defmodule TpRacer.Games.Room do
   end
 
   defp find_player_by(state, key, value) do
-    Enum.find_value(state.players, fn {user_id, player} ->
-      if Map.fetch!(player, key) == value, do: user_id
+    Enum.find_value(state.players, fn {player_id, player} ->
+      if Map.fetch!(player, key) == value, do: player_id
     end)
-  end
-
-  # TODO: use `username` field when accounts have that
-  defp display_name(user) do
-    user.email
-    |> String.spit("@")
-    |> hd()
   end
 
   defp to_snapshot(state) do
@@ -185,7 +189,9 @@ defmodule TpRacer.Games.Room do
       players:
         state.players
         |> Enum.sort_by(fn {_id, player} -> player.joined end)
-        |> Enum.map(fn {id, player} -> %{id: id, name: player.name} end)
+        |> Enum.map(fn {id, player} ->
+          %{id: id, name: player.name, guest: player.user_id == nil}
+        end)
     }
   end
 end
