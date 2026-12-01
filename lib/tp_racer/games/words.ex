@@ -1,16 +1,15 @@
-"""
-Internal testing stuff:
-
-docker compose up -d
-docker compose exec web mix deps.get               # may need this
-docker compose exec web iex -S mix
-
-alias TpRacer.Games.Words
-Words.bank_size()                                  # 314
-Words.random(10)                                   # 10 random words
-Words.character_count(["hello", "from", "hell"])   # 15 w/ spaces
-
-"""
+# Internal testing stuff:
+#
+# docker compose up -d
+# docker compose exec web mix deps.get               # may need this
+# docker compose exec web iex -S mix
+#
+# alias TpRacer.Games.Words
+# Words.bank_size()                                  # 314
+# Words.random(10)                                   # 10 random words
+# Words.character_count(["hello", "from", "hell"])   # 15 w/ spaces
+#
+# docker compose down
 
 defmodule TpRacer.Games.Words do
   @moduledoc """
