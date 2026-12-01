@@ -18,7 +18,7 @@
 # {:ok, code} = RoomSupervisor.open_room(me.id)
 # Room.join(code, me)
 # friend = spawn(fn -> Process.sleep(:infinity) end)
-# Room.join(code, pal, friend)
+# Room.join(code, dude, friend)
 # Room.snapshot(code).players
 # => [%{guest: true, id: "guest:abc2xyz", name: "bread"},
 #     %{guest: false, id: "user:7", name: "dude"}]
@@ -81,10 +81,10 @@ defmodule TpRacer.Games.Room do
   def subscribe(code), do: Phoenix.PubSub.subscribe(@pubsub, topic(code))
 
   @doc "Adds a `player` as `pid` (default is the caller) and returns the room snapshot"
-  def join(code, %Player{}, pid \\ self()), do: call(code, {:join, player, pid})
+  def join(code, %Player{} = player, pid \\ self()), do: call(code, {:join, player, pid})
 
   @doc "Removes the player represented by `pid` (default is the caller)"
-  def leave(code, pid \\ self()), do: call(code, {:leave, pid})
+  def leave(code, pid \\ self()), do: cast(code, {:leave, pid})
 
   @doc "Returns the current state of the room"
   def snapshot(code), do: call(code, :snapshot)
@@ -118,7 +118,7 @@ defmodule TpRacer.Games.Room do
   end
 
   @impl true
-  def handle_call({:join, user, pid}, _from, state) do
+  def handle_call({:join, player, pid}, _from, state) do
     cond do
       Map.has_key?(state.players, player.id) ->
         # Same user again, swap for new pid
@@ -131,7 +131,7 @@ defmodule TpRacer.Games.Room do
       true ->
         entry = %{
           name: player.name,
-          player_id: player.player_id,
+          user_id: player.user_id,
           pid: pid,
           monitor: Process.monitor(pid),
           joined: System.unique_integer([:monotonic])
@@ -152,7 +152,7 @@ defmodule TpRacer.Games.Room do
   @impl true
   def handle_cast({:leave, pid}, state) do
     case find_player_by(state, :pid, pid) do
-      nil -> {:no_reply, state}
+      nil -> {:noreply, state}
       player_id -> state |> remove_player(player_id) |> continue_or_stop()
     end
   end
