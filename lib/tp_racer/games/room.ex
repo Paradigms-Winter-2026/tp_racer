@@ -4,7 +4,7 @@
 #
 # ### Room start
 #
-# alias TpRacer.Games.{Room, RoomSupervisor}
+# alias TpRacer.Games.{Player, Room, RoomSupervisor}
 # {:ok, code} = RoomSupervisor.open_room(1)
 # Room.exists?(code)    # => true
 # wait 60 seconds
@@ -25,6 +25,23 @@
 # Room.leave(code)
 # => "user:7"
 # Room.snapshot(code).host_id
+#
+#
+# ### Test PubSubs
+#
+# me = Player.guest("abc123", "bread")
+# dude = Player.guest("xyz789", "dough")
+# {:ok, code} = RoomSupervisor.open_room(me.id)
+# Room.subscribe(code)
+# Room.join(code, me)
+# friend = spawn(fn -> Process.sleep(:infinity) end)
+# Room.join(code, dude, friend)
+# flush()
+# two {:room_updated, %{...}} messages: one with 1 player, one with 2
+#
+# Process.exit(friend, :kill)
+# flush()
+# one {:room_updated, ...} with just you
 
 defmodule TpRacer.Games.Room do
   @moduledoc """
@@ -33,6 +50,8 @@ defmodule TpRacer.Games.Room do
   Players join (LiveView process), Room monitors connection, closing tab
   is the same as leaving. If host leaves, oldest player promotes to host.
   No players and the room will close itself
+
+  Changes are broadcast on `"room:<code>"` as `{:room_updated, snapshot}`.
   """
 
   # Temporary: a crashed room would come back empty under the same code,
@@ -42,6 +61,7 @@ defmodule TpRacer.Games.Room do
   alias TpRacer.Games.Player
 
   @registry TpRacer.Games.RoomRegistry
+  @pubsub TpRacer.PubSub
   @empty_timeout_ms 60_000
   @max_players 8
 
@@ -57,6 +77,9 @@ defmodule TpRacer.Games.Room do
   @doc "Returns `true` when a room with `code` is open"
   def exists?(code), do: Registry.lookup(@registry, code) != []
 
+  @doc "Subscribes the caller to the room's broadcasts"
+  def subscribe(code), do: Phoenix.PubSub.subscribe(@pubsub, topic(code))
+
   @doc "Adds a `player` as `pid` (default is the caller) and returns the room snapshot"
   def join(code, %Player{}, pid \\ self()), do: call(code, {:join, player, pid})
 
@@ -67,6 +90,8 @@ defmodule TpRacer.Games.Room do
   def snapshot(code), do: call(code, :snapshot)
 
   defp via(code), do: {:via, Registry, {@registry, code}}
+
+  defp topic(code), do: "room:" <> code
 
   defp call(code, message) do
     if exists?(code) do
@@ -114,6 +139,7 @@ defmodule TpRacer.Games.Room do
 
         state = %{state | players: Map.put(state.players, player.id, entry)}
         Logger.info("#{player.name} joined room #{state.code}")
+        broadcast_update(state)
         {:reply, {:ok, to_snapshot(state)}, state}
     end
   end
@@ -163,6 +189,7 @@ defmodule TpRacer.Games.Room do
       Logger.info("room #{state.code} stopped")
       {:stop, :normal, state}
     else
+      broadcast_update(state)
       {:noreply, state}
     end
   end
@@ -193,5 +220,11 @@ defmodule TpRacer.Games.Room do
           %{id: id, name: player.name, guest: player.user_id == nil}
         end)
     }
+  end
+
+  defp broadcast_update(state), do: broadcast(state, {:room_updated, to_snapshot(state)})
+
+  defp broadcast(state, message) do
+    Phoenix.PubSub.broadcast(@pubsub, topic(state.code), message)
   end
 end
