@@ -22,6 +22,7 @@ defmodule TpRacerWeb.UserLive.Registration do
           </.header>
         </div>
 
+        <%!-- TODO: Require password when registering --%>
         <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
           <.input
             field={@form[:email]}
@@ -39,11 +40,11 @@ defmodule TpRacerWeb.UserLive.Registration do
 
           <div class="divider">or</div>
 
-          <div class="space-y-3">
-            <.link href={~p"/auth/github"} class="btn btn-outline w-full">
+          <div class="space-y-4">
+            <.link href={~p"/auth/github"} class="btn btn-primary w-full">
               Sign up with GitHub
             </.link>
-            <.link href={~p"/auth/google"} class="btn btn-outline w-full">
+            <.link href={~p"/auth/google"} class="btn btn-primary w-full">
               Sign up with Google
             </.link>
           </div>
