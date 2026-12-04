@@ -35,6 +35,7 @@ defmodule TpRacerWeb.UserLive.Login do
           </div>
         </div>
 
+        <%!-- TODO: Remove email only login --%>
         <.form
           :let={f}
           for={@form}
@@ -90,6 +91,15 @@ defmodule TpRacerWeb.UserLive.Login do
             Log in only this time
           </.button>
         </.form>
+
+        <div class="divider">or</div>
+
+        <.link href={~p"/auth/github"} class="btn btn-primary w-full">
+          Log in with GitHub
+        </.link>
+        <.link href={~p"/auth/google"} class="btn btn-primary w-full">
+          Log in with Google
+        </.link>
       </div>
     </Layouts.app>
     """
