@@ -1,5 +1,6 @@
 defmodule TpRacer.Games.GamePlayer do
   use Ecto.Schema
+  import Ecto.Changeset
 
   @primary_key false
   schema "game_players" do
@@ -20,5 +21,19 @@ defmodule TpRacer.Games.GamePlayer do
     # 	net WPM = (game.character_count / 5.0) / (play_ms / 60000.0)
     # Technically ranking is also derivable (row index order by play_ms),
     # but it's easier to just store.
+  end
+
+  @doc """
+  Changeset for recording a finished game. `game_id` and `user_id` are never
+  cast; they are set by the context.
+  """
+  def result_changeset(game_player, attrs) do
+    game_player
+    |> cast(attrs, [:play_ms, :ranking, :characters_typed])
+    |> validate_required([:play_ms, :ranking, :characters_typed])
+    |> validate_number(:play_ms, greater_than: 0)
+    |> validate_number(:ranking, greater_than_or_equal_to: 1)
+    |> validate_number(:characters_typed, greater_than: 0)
+    |> check_constraint(:play_ms, name: :consistent_nullability)
   end
 end
