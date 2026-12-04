@@ -35,5 +35,9 @@ defmodule TpRacer.Games.GamePlayer do
     |> validate_number(:ranking, greater_than_or_equal_to: 1)
     |> validate_number(:characters_typed, greater_than: 0)
     |> check_constraint(:play_ms, name: :consistent_nullability)
+    |> check_constraint(:play_ms,
+      name: :game_players_result_immutable,
+      message: "result has already been recorded"
+    )
   end
 end

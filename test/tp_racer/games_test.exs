@@ -59,6 +59,36 @@ defmodule TpRacer.GamesTest do
       assert %{ranking: ["can't be blank"]} = errors_on(changeset)
     end
 
+    test "does not overwrite a recorded result" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope)
+      result = %{play_ms: 1000, ranking: 1, characters_typed: 160}
+
+      assert {:ok, _} = Games.finish_game(scope, game, result)
+
+      assert {:error, :already_finished} =
+               Games.finish_game(scope, game, %{result | play_ms: 500})
+
+      assert [%{play_ms: 1000}] = Games.list_games(scope)
+    end
+
+    test "the database rejects overwriting a recorded result" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope)
+
+      {:ok, player} =
+        Games.finish_game(scope, game, %{play_ms: 1000, ranking: 1, characters_typed: 160})
+
+      # Bypass the context's guard to exercise the database trigger directly.
+      assert {:error, changeset} =
+               player
+               |> GamePlayer.result_changeset(%{play_ms: 500})
+               |> Repo.update()
+
+      assert %{play_ms: ["result has already been recorded"]} = errors_on(changeset)
+      assert [%{play_ms: 1000}] = Games.list_games(scope)
+    end
+
     test "returns :not_found when the user never joined" do
       game = game_fixture(user_scope_fixture())
 

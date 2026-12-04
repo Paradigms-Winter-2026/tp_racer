@@ -136,12 +136,20 @@ defmodule TpRacer.Games do
   @doc """
   Records the scoped user's result for a game they joined.
 
-  Returns `{:error, :not_found}` if the user never joined the game.
+  Returns `{:error, :not_found}` if the user never joined the game,
+  or `{:error, :already_finished}` if their result was already recorded.
+
+  A recorded result is final: the database also rejects overwriting it (see
+  the `game_players_result_immutable` trigger), which surfaces as a changeset
+  error if two finishes race.
   """
   def finish_game(%Scope{user: user}, %Game{id: game_id}, attrs) do
     case Repo.get_by(GamePlayer, game_id: game_id, user_id: user.id) do
       nil ->
         {:error, :not_found}
+
+      %GamePlayer{play_ms: play_ms} when not is_nil(play_ms) ->
+        {:error, :already_finished}
 
       player ->
         player
