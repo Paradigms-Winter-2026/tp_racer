@@ -21,7 +21,6 @@ defmodule TpRacerWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
-    get "/stats", PageController, :stats
   end
 
   # Other scopes may use custom stacks.
@@ -55,6 +54,7 @@ defmodule TpRacerWeb.Router do
       on_mount: [{TpRacerWeb.UserAuth, :require_authenticated}] do
       live "/users/settings", UserLive.Settings, :edit
       live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
+      live "/stats", StatsLive
     end
 
     post "/users/update-password", UserSessionController, :update_password
