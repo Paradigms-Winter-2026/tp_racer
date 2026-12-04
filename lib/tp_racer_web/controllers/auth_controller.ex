@@ -9,7 +9,12 @@ defmodule TpRacerWeb.AuthController do
 
   def callback(%{assigns: %{ueberauth_auth: auth}} = conn, _params) do
     with {:ok, email} <- verified_email(auth),
-         {:ok, user} <- Accounts.find_or_create_oauth_user(%{email: email}) do
+         {:ok, user} <-
+           Accounts.find_or_create_oauth_user(%{
+             provider: auth.provider,
+             uid: auth.uid,
+             email: email
+           }) do
       conn
       |> put_flash(:info, "Welcome!")
       |> UserAuth.log_in_user(user)
