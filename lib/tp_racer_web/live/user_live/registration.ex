@@ -22,7 +22,6 @@ defmodule TpRacerWeb.UserLive.Registration do
           </.header>
         </div>
 
-        <%!-- TODO: Require password when registering --%>
         <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
           <.input
             field={@form[:email]}
@@ -34,21 +33,29 @@ defmodule TpRacerWeb.UserLive.Registration do
             phx-mounted={JS.focus()}
           />
 
+          <.input
+            field={@form[:password]}
+            type="password"
+            label="Password"
+            autocomplete="new-password"
+            required
+          />
+
           <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
             Create an account
           </.button>
-
-          <div class="divider">or</div>
-
-          <div class="space-y-4">
-            <.link href={~p"/auth/github"} class="btn btn-primary w-full">
-              Sign up with GitHub
-            </.link>
-            <.link href={~p"/auth/google"} class="btn btn-primary w-full">
-              Sign up with Google
-            </.link>
-          </div>
         </.form>
+
+        <div class="divider">or</div>
+
+        <div class="space-y-4">
+          <.link href={~p"/auth/github"} class="btn btn-primary w-full">
+            Sign up with GitHub
+          </.link>
+          <.link href={~p"/auth/google"} class="btn btn-primary w-full">
+            Sign up with Google
+          </.link>
+        </div>
       </div>
     </Layouts.app>
     """
@@ -61,8 +68,7 @@ defmodule TpRacerWeb.UserLive.Registration do
   end
 
   def mount(_params, _session, socket) do
-    changeset = Accounts.change_user_email(%User{}, %{}, validate_unique: false)
-
+    changeset = Accounts.change_user_registration(%User{}, %{})
     {:ok, assign_form(socket, changeset), temporary_assigns: [form: nil]}
   end
 
@@ -71,9 +77,9 @@ defmodule TpRacerWeb.UserLive.Registration do
     case Accounts.register_user(user_params) do
       {:ok, user} ->
         {:ok, _} =
-          Accounts.deliver_login_instructions(
+          Accounts.deliver_user_confirmation_instructions(
             user,
-            &url(~p"/users/log-in/#{&1}")
+            &url(~p"/users/confirm/#{&1}")
           )
 
         {:noreply,
@@ -90,7 +96,7 @@ defmodule TpRacerWeb.UserLive.Registration do
   end
 
   def handle_event("validate", %{"user" => user_params}, socket) do
-    changeset = Accounts.change_user_email(%User{}, user_params, validate_unique: false)
+    changeset = Accounts.change_user_registration(%User{}, user_params)
     {:noreply, assign_form(socket, Map.put(changeset, :action, :validate))}
   end
 

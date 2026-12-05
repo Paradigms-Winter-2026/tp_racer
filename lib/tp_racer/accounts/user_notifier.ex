@@ -2,7 +2,6 @@ defmodule TpRacer.Accounts.UserNotifier do
   import Swoosh.Email
 
   alias TpRacer.Mailer
-  alias TpRacer.Accounts.User
 
   # Delivers the email using the application mailer.
   defp deliver(recipient, subject, body) do
@@ -39,33 +38,9 @@ defmodule TpRacer.Accounts.UserNotifier do
   end
 
   @doc """
-  Deliver instructions to log in with a magic link.
+  Deliver instructions to confirm a user account.
   """
-  def deliver_login_instructions(user, url) do
-    case user do
-      %User{confirmed_at: nil} -> deliver_confirmation_instructions(user, url)
-      _ -> deliver_magic_link_instructions(user, url)
-    end
-  end
-
-  defp deliver_magic_link_instructions(user, url) do
-    deliver(user.email, "Log in instructions", """
-
-    ==============================
-
-    Hi #{user.email},
-
-    You can log into your account by visiting the URL below:
-
-    #{url}
-
-    If you didn't request this email, please ignore this.
-
-    ==============================
-    """)
-  end
-
-  defp deliver_confirmation_instructions(user, url) do
+  def deliver_confirmation_instructions(user, url) do
     deliver(user.email, "Confirmation instructions", """
 
     ==============================
@@ -75,6 +50,8 @@ defmodule TpRacer.Accounts.UserNotifier do
     You can confirm your account by visiting the URL below:
 
     #{url}
+
+    This link expires in 15 minutes.
 
     If you didn't create an account with us, please ignore this.
 
