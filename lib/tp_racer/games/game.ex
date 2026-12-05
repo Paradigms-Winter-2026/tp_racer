@@ -3,8 +3,10 @@ defmodule TpRacer.Games.Game do
   import Ecto.Changeset
 
   schema "games" do
-    # Defaulted by the database; read back so the inserted struct isn't nil.
-    field :start_time, :utc_datetime, read_after_writes: true
+    # When the race starts. Players' play_ms is measured from here.
+    # Set by the app on insert (not the database default) so that it comes
+    # from the same clock as the finish time in `Games.finish_game/3`.
+    field :start_time, :utc_datetime_usec, autogenerate: {DateTime, :utc_now, []}
 
     # The game customization option: how many words to get from the word bank
     # For UI only (sorting/grouping games), not for calculating WPM.

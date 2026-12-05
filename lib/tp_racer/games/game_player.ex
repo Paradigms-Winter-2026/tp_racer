@@ -19,17 +19,20 @@ defmodule TpRacer.Games.GamePlayer do
     # 	accuracy = game.character_count * 100.0 / characters_typed
     # 	raw WPM = (characters_typed / 5.0) / (play_ms / 60000.0)
     # 	net WPM = (game.character_count / 5.0) / (play_ms / 60000.0)
-    # Technically ranking is also derivable (row index order by play_ms),
-    # but it's easier to just store.
+    # play_ms and ranking are never taken from the client:
+    # `Games.finish_game/3` derives both on the server.
   end
 
   @doc """
-  Changeset for recording a finished game. `game_id` and `user_id` are never
-  cast; they are set by the context.
+  Changeset for recording a finished game. Only `characters_typed` comes
+  from `attrs`; `play_ms` and `ranking` are derived on the server and passed
+  in by the context, and `game_id`/`user_id` are set by it too.
   """
-  def result_changeset(game_player, attrs) do
+  def result_changeset(game_player, attrs, play_ms, ranking) do
     game_player
-    |> cast(attrs, [:play_ms, :ranking, :characters_typed])
+    |> cast(attrs, [:characters_typed])
+    |> put_change(:play_ms, play_ms)
+    |> put_change(:ranking, ranking)
     |> validate_required([:play_ms, :ranking, :characters_typed])
     |> validate_number(:play_ms, greater_than: 0)
     |> validate_number(:ranking, greater_than_or_equal_to: 1)

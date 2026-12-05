@@ -41,63 +41,92 @@ defmodule TpRacer.GamesTest do
   end
 
   describe "finish_game/3" do
-    test "records the result" do
+    test "records the result, timing it from the game's start" do
       scope = user_scope_fixture()
-      game = game_fixture(scope)
+      game = scope |> game_fixture() |> backdate_game(5_000)
 
-      assert {:ok, player} =
-               Games.finish_game(scope, game, %{play_ms: 1000, ranking: 1, characters_typed: 160})
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
 
-      assert player.play_ms == 1000
+      # Measured on the server, so allow for the time the call itself takes.
+      assert player.play_ms in 5_000..6_000
+      assert player.characters_typed == 160
+      assert player.ranking == 1
     end
 
-    test "requires all result fields" do
+    test "ignores a client-supplied play_ms and ranking" do
+      scope = user_scope_fixture()
+      game = scope |> game_fixture() |> backdate_game(5_000)
+
+      assert {:ok, player} =
+               Games.finish_game(scope, game, %{
+                 "play_ms" => 1,
+                 "ranking" => 5,
+                 "characters_typed" => 160
+               })
+
+      assert player.play_ms >= 5_000
+      assert player.ranking == 1
+    end
+
+    test "ranks players in finish order, which matches play_ms order" do
+      first = user_scope_fixture()
+      second = user_scope_fixture()
+      third = user_scope_fixture()
+      game = first |> game_fixture() |> backdate_game(5_000)
+      {:ok, _} = Games.join_game(second, game)
+      {:ok, _} = Games.join_game(third, game)
+
+      assert {:ok, %{ranking: 1} = a} = Games.finish_game(second, game, %{characters_typed: 160})
+      assert {:ok, %{ranking: 2} = b} = Games.finish_game(first, game, %{characters_typed: 160})
+      assert {:ok, %{ranking: 3} = c} = Games.finish_game(third, game, %{characters_typed: 160})
+
+      assert a.play_ms <= b.play_ms and b.play_ms <= c.play_ms
+    end
+
+    test "requires characters_typed" do
       scope = user_scope_fixture()
       game = game_fixture(scope)
 
-      assert {:error, changeset} = Games.finish_game(scope, game, %{play_ms: 1000})
-      assert %{ranking: ["can't be blank"]} = errors_on(changeset)
+      assert {:error, changeset} = Games.finish_game(scope, game, %{})
+      assert %{characters_typed: ["can't be blank"]} = errors_on(changeset)
+      assert [%{completed: false}] = Games.list_games(scope)
     end
 
     test "does not overwrite a recorded result" do
       scope = user_scope_fixture()
       game = game_fixture(scope)
-      result = %{play_ms: 1000, ranking: 1, characters_typed: 160}
 
-      assert {:ok, _} = Games.finish_game(scope, game, result)
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
 
       assert {:error, :already_finished} =
-               Games.finish_game(scope, game, %{result | play_ms: 500})
+               Games.finish_game(scope, game, %{characters_typed: 100})
 
-      assert [%{play_ms: 1000}] = Games.list_games(scope)
+      assert [%{play_ms: play_ms}] = Games.list_games(scope)
+      assert play_ms == player.play_ms
     end
 
     test "the database rejects overwriting a recorded result" do
       scope = user_scope_fixture()
       game = game_fixture(scope)
 
-      {:ok, player} =
-        Games.finish_game(scope, game, %{play_ms: 1000, ranking: 1, characters_typed: 160})
+      {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
 
       # Bypass the context's guard to exercise the database trigger directly.
       assert {:error, changeset} =
                player
-               |> GamePlayer.result_changeset(%{play_ms: 500})
+               |> GamePlayer.result_changeset(%{}, player.play_ms + 1, player.ranking)
                |> Repo.update()
 
       assert %{play_ms: ["result has already been recorded"]} = errors_on(changeset)
-      assert [%{play_ms: 1000}] = Games.list_games(scope)
+      assert [%{play_ms: play_ms}] = Games.list_games(scope)
+      assert play_ms == player.play_ms
     end
 
     test "returns :not_found when the user never joined" do
       game = game_fixture(user_scope_fixture())
 
       assert {:error, :not_found} =
-               Games.finish_game(user_scope_fixture(), game, %{
-                 play_ms: 1000,
-                 ranking: 1,
-                 characters_typed: 160
-               })
+               Games.finish_game(user_scope_fixture(), game, %{characters_typed: 160})
     end
   end
 

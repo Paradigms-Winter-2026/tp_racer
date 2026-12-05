@@ -136,25 +136,67 @@ defmodule TpRacer.Games do
   @doc """
   Records the scoped user's result for a game they joined.
 
+  `attrs` holds only `:characters_typed`. Everything timing-related is
+  derived on the server and any client-supplied value is ignored:
+
+    * `play_ms` is the time from the game's `start_time` until the finish
+      reaches the server, measured on the app server's clock (which also
+      sets `start_time`).
+    * `ranking` is the order in which finishes reach the server (the first
+      player to finish gets 1). Since every player is timed from the same
+      `start_time`, this is also the order of `play_ms`.
+
+  Finishes for the same game are serialized by locking the game row, so two
+  players cannot get the same ranking.
+
   Returns `{:error, :not_found}` if the user never joined the game,
   or `{:error, :already_finished}` if their result was already recorded.
 
-  A recorded result is final: the database also rejects overwriting it (see
-  the `game_players_result_immutable` trigger), which surfaces as a changeset
-  error if two finishes race.
+  Recorded results are immutable: the database also rejects overwriting one
+  (see the `game_players_result_immutable` trigger).
   """
   def finish_game(%Scope{user: user}, %Game{id: game_id}, attrs) do
-    case Repo.get_by(GamePlayer, game_id: game_id, user_id: user.id) do
-      nil ->
-        {:error, :not_found}
+    Repo.transact(fn ->
+      # Locks the game so concurrent finishes are serialized (rankings stay
+      # unique). The clock is read after the lock is held to ensure
+      # finish order and play_ms order agree.
+      start_time =
+        Repo.one!(
+          from g in Game, where: g.id == ^game_id, lock: "FOR UPDATE", select: g.start_time
+        )
 
-      %GamePlayer{play_ms: play_ms} when not is_nil(play_ms) ->
-        {:error, :already_finished}
+      case Repo.get_by(GamePlayer, game_id: game_id, user_id: user.id) do
+        nil ->
+          {:error, :not_found}
 
-      player ->
-        player
-        |> GamePlayer.result_changeset(attrs)
-        |> Repo.update()
-    end
+        %GamePlayer{play_ms: recorded} when not is_nil(recorded) ->
+          {:error, :already_finished}
+
+        player ->
+          player
+          |> GamePlayer.result_changeset(attrs, elapsed_ms(start_time), finished_count(game_id) + 1)
+          |> Repo.update()
+      end
+    end)
+  end
+
+  @doc """
+  Calculates the elapsed time since the start time.
+  Rounds up so a finish always counts as at least 1 ms.
+  """
+  defp elapsed_ms(start_time) do
+    DateTime.utc_now()
+    |> DateTime.diff(start_time, :microsecond)
+    |> Kernel./(1000) |> ceil()
+  end
+
+  @doc """
+  Counts the players who have finished a game.
+  """
+  defp finished_count(game_id) do
+    Repo.aggregate(
+      from(gp in GamePlayer, where: gp.game_id == ^game_id and not is_nil(gp.play_ms)),
+      :count
+    )
   end
 end
