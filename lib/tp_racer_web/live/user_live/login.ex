@@ -1,8 +1,6 @@
 defmodule TpRacerWeb.UserLive.Login do
   use TpRacerWeb, :live_view
 
-  alias TpRacer.Accounts
-
   @impl true
   def render(assigns) do
     ~H"""
@@ -34,31 +32,6 @@ defmodule TpRacerWeb.UserLive.Login do
             </p>
           </div>
         </div>
-
-        <%!-- TODO: Remove email only login --%>
-        <.form
-          :let={f}
-          for={@form}
-          id="login_form_magic"
-          action={~p"/users/log-in"}
-          phx-submit="submit_magic"
-        >
-          <.input
-            readonly={!!@current_scope}
-            field={f[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
-          <.button class="btn btn-primary w-full">
-            Log in with email <span aria-hidden="true">→</span>
-          </.button>
-        </.form>
-
-        <div class="divider">or</div>
 
         <.form
           :let={f}
@@ -92,6 +65,16 @@ defmodule TpRacerWeb.UserLive.Login do
           </.button>
         </.form>
 
+        <p :if={!@current_scope} class="text-center text-sm">
+          Didn't get a confirmation email?
+          <.link
+            navigate={~p"/users/resend-confirmation"}
+            class="font-semibold text-brand hover:underline"
+          >
+            Resend it
+          </.link>
+        </p>
+
         <div class="divider">or</div>
 
         <.link href={~p"/auth/github"} class="btn btn-primary w-full">
@@ -119,23 +102,6 @@ defmodule TpRacerWeb.UserLive.Login do
   @impl true
   def handle_event("submit_password", _params, socket) do
     {:noreply, assign(socket, :trigger_submit, true)}
-  end
-
-  def handle_event("submit_magic", %{"user" => %{"email" => email}}, socket) do
-    if user = Accounts.get_user_by_email(email) do
-      Accounts.deliver_login_instructions(
-        user,
-        &url(~p"/users/log-in/#{&1}")
-      )
-    end
-
-    info =
-      "If your email is in our system, you will receive instructions for logging in shortly."
-
-    {:noreply,
-     socket
-     |> put_flash(:info, info)
-     |> push_navigate(to: ~p"/users/log-in")}
   end
 
   defp local_mail_adapter? do

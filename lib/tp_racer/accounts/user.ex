@@ -15,6 +15,18 @@ defmodule TpRacer.Accounts.User do
   end
 
   @doc """
+  A user changeset for registering with an email and password.
+
+  Accepts the options of both `email_changeset/3` (`:validate_unique`) and
+  `password_changeset/3` (`:hash_password`).
+  """
+  def registration_changeset(user, attrs, opts \\ []) do
+    user
+    |> email_changeset(attrs, opts)
+    |> password_changeset(attrs, opts)
+  end
+
+  @doc """
   A user changeset for registering or changing the email.
 
   It requires the email to change otherwise an error is added.
