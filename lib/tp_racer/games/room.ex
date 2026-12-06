@@ -65,7 +65,10 @@ defmodule TpRacer.Games.Room do
   @empty_timeout_ms 60_000
   @max_players 8
 
-  defstruct code: nil, host_id: nil, players: %{}
+  defstruct code: nil,
+            host_id: nil,
+            players: %{},
+            rankings: []
 
   # Client API
   @doc "Starts a room. Use `RoomSupervisor.open_room/2` instead"
@@ -103,6 +106,16 @@ defmodule TpRacer.Games.Room do
 
   defp cast(code, message), do: GenServer.cast(via(code), message)
 
+  @doc "Marks finished players and preserves their finish order"
+  def finish(code, player_id, wpm \\ 0) do
+    call(code, {:finish, player_id, wpm})
+  end
+
+  @doc "Updates a player's progression and WPM"
+  def report_progress(code, player_id, progress, wpm \\ 0) do
+    cast(code, {:report_progress, player_id, progress, wpm})
+  end
+
   # Server implementation
   @impl true
   def init(opts) do
@@ -134,7 +147,10 @@ defmodule TpRacer.Games.Room do
           user_id: player.user_id,
           pid: pid,
           monitor: Process.monitor(pid),
-          joined: System.unique_integer([:monotonic])
+          joined: System.unique_integer([:monotonic]),
+          progress: 0,
+          wpm: 0,
+          finished_at: nil
         }
 
         state = %{state | players: Map.put(state.players, player.id, entry)}
@@ -150,10 +166,44 @@ defmodule TpRacer.Games.Room do
   end
 
   @impl true
+  def handle_call({:finish, player_id, wpm}, _from, state) do
+    case Map.get(state.players, player_id) do
+      nil ->
+        {:reply, {:error, :player_not_found}, state}
+
+      %{finished_at: finished_at} when not is_nil(finished_at) ->
+        {:reply, {:ok, to_snapshot(state)}, state}
+
+      player ->
+        finished_at = System.unique_integer([:monotonic])
+        updated = %{player | progress: 100, wpm: wpm, finished_at: finished_at}
+        players = Map.put(state.players, player_id, updated)
+
+        state = recompute_rankings(%{state | players: players})
+        broadcast_update(state)
+        {:reply, {:ok, to_snapshot(state)}, state}
+    end
+  end
+
+  @impl true
   def handle_cast({:leave, pid}, state) do
     case find_player_by(state, :pid, pid) do
       nil -> {:noreply, state}
       player_id -> state |> remove_player(player_id) |> continue_or_stop()
+    end
+  end
+
+  @impl true
+  def handle_cast({:report_progress, player_id, progress, wpm}, state) do
+    case Map.get(state.players, player_id) do
+      %{finished_at: nil} = player ->
+        updated = %{player | progress: progress, wpm: wpm}
+        state = %{state | players: Map.put(state.players, player_id, updated)}
+        broadcast_update(state)
+        {:noreply, state}
+
+      _ ->
+        {:noreply, state}
     end
   end
 
@@ -181,7 +231,10 @@ defmodule TpRacer.Games.Room do
     {player, players} = Map.pop(state.players, player_id)
     Process.demonitor(player.monitor, [:flush])
     Logger.info("#{player.name} left room #{state.code}")
-    promote_host(%{state | players: players})
+
+    %{state | players: players}
+    |> promote_host()
+    |> recompute_rankings()
   end
 
   defp continue_or_stop(state) do
@@ -210,16 +263,40 @@ defmodule TpRacer.Games.Room do
   end
 
   defp to_snapshot(state) do
+    rank_by_id = Map.new(state.rankings, fn r -> {r.id, r.rank} end)
+
     %{
       code: state.code,
       host_id: state.host_id,
+      rankings: state.rankings,
       players:
         state.players
         |> Enum.sort_by(fn {_id, player} -> player.joined end)
         |> Enum.map(fn {id, player} ->
-          %{id: id, name: player.name, guest: player.user_id == nil}
+          %{
+            id: id,
+            name: player.name,
+            guest: player.user_id == nil,
+            progress: player.progress,
+            wpm: player.wpm,
+            finished: player.finished_at != nil,
+            rank: Map.get(rank_by_id, id)
+          }
         end)
     }
+  end
+
+  defp recompute_rankings(state) do
+    rankings =
+      state.players
+      |> Enum.filter(fn {_id, player} -> player.finished_at != nil end)
+      |> Enum.sort_by(fn {_id, player} -> player.finished_at end)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {{id, player}, rank} ->
+        %{rank: rank, id: id, name: player.name, wpm: player.wpm}
+      end)
+
+    %{state | rankings: rankings}
   end
 
   defp broadcast_update(state), do: broadcast(state, {:room_updated, to_snapshot(state)})
