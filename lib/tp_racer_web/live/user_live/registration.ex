@@ -41,6 +41,15 @@ defmodule TpRacerWeb.UserLive.Registration do
             required
           />
 
+          <.input
+            field={@form[:password_confirmation]}
+            type="password"
+            label="Confirm password"
+            autocomplete="new-password"
+            spellcheck="false"
+            required
+          />
+
           <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
             Create an account
           </.button>
