@@ -77,8 +77,8 @@ defmodule TpRacerWeb.LeaderboardComponents do
         </span>
       </td>
       <td class={@cell}>{@username}</td>
-      <td class={@cell}>{@avg_wpm}</td>
-      <td class={@cell}>{@avg_accuracy}%</td>
+      <td class={@cell}>{one_decimal(@avg_wpm)}</td>
+      <td class={@cell}>{one_decimal(@avg_accuracy)}%</td>
       <td class={[@cell, "rounded-r-lg"]}>{@wins}</td>
     </tr>
     """
@@ -88,6 +88,8 @@ defmodule TpRacerWeb.LeaderboardComponents do
   defp medal_border(2), do: "border-slate-300"
   defp medal_border(3), do: "border-amber-700"
   defp medal_border(_), do: "border-transparent"
+
+  defp one_decimal(number), do: :erlang.float_to_binary(number / 1, decimals: 1)
 
   @doc """
     A leaderboard table. `entries` must already be sorted, best first.
@@ -107,6 +109,9 @@ defmodule TpRacerWeb.LeaderboardComponents do
           <.row rank={i} {entry} />
         <% end %>
       </table>
+      <p :if={@entries == []} id={"#{@id}-empty"} class="px-4 py-8 text-center text-slate-400">
+        No finished games yet. Play a game to get on the board!
+      </p>
     </div>
     """
   end
