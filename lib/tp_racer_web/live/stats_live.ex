@@ -2,48 +2,17 @@ defmodule TpRacerWeb.StatsLive do
   use TpRacerWeb, :live_view
   import TpRacerWeb.StatsComponents
 
-  def mount(_params, _session, socket) do
-    opts = [
-      user_name: "sample",
-      tests_started: 9999,
-      tests_completed: 1,
-      time_typing: "12:34:56",
-      games: [
-        %{
-          wpm: 123,
-          raw: 123,
-          accuracy: 0.1,
-          dt: %{date: "2026-11-22", time: "00:00"},
-          completed: true
-        },
-        %{
-          wpm: 98,
-          raw: 123,
-          accuracy: 0.1,
-          dt: %{date: "2026-11-22", time: "00:00"},
-          completed: true
-        },
-        %{
-          wpm: 1,
-          raw: 123,
-          accuracy: 0.1,
-          dt: %{date: "2026-11-22", time: "00:00"},
-          completed: false
-        }
-      ]
-    ]
+  alias TpRacer.Games.PlayerStats
+
+  # Raises Ecto.NoResultsError (rendered as a 404) if there is no such user.
+  def mount(%{"username" => username}, _session, socket) do
+    stats = PlayerStats.get_by_username!(username)
 
     socket =
       socket
+      |> assign(stats)
       |> assign(:filter, "all")
-
-    socket =
-      Enum.reduce(
-        opts,
-        socket,
-        fn {key, val}, acc -> assign(acc, key, val) end
-      )
-      |> assign(:filtered_games, opts[:games])
+      |> assign(:filtered_games, stats.games)
 
     {:ok, socket}
   end
@@ -55,7 +24,10 @@ defmodule TpRacerWeb.StatsLive do
      |> assign(:filtered_games, filter_games(socket.assigns.games, filter))}
   end
 
-  defp filter_games(games, "completed"), do: Enum.filter(games, & &1.completed)
-  defp filter_games(games, "incomplete"), do: Enum.reject(games, & &1.completed)
+  # A game that was not completed has no wpm (see `PlayerStats`).
+  defp filter_games(games, "completed"), do: Enum.reject(games, &incomplete?/1)
+  defp filter_games(games, "incomplete"), do: Enum.filter(games, &incomplete?/1)
   defp filter_games(games, _all), do: games
+
+  defp incomplete?(game), do: is_nil(game.wpm)
 end
