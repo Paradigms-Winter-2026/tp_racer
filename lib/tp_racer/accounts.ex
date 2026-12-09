@@ -6,7 +6,7 @@ defmodule TpRacer.Accounts do
   import Ecto.Query, warn: false
   alias TpRacer.Repo
 
-  alias TpRacer.Accounts.{User, UserToken, UserNotifier}
+  alias TpRacer.Accounts.{User, UserIdentity, UserToken, UserNotifier}
 
   ## Database getters
 
@@ -279,6 +279,64 @@ defmodule TpRacer.Accounts do
   def delete_user_session_token(token) do
     Repo.delete_all(from(UserToken, where: [token: ^token, context: "session"]))
     :ok
+  end
+
+  ## OAuth
+
+  @doc """
+  Finds a user by email or creates a confirmed one from OAuth provider data.
+
+  Only pass emails the provider has verified. Returns `{:error, :no_email}`
+  if the provider gave none.
+  """
+  def find_or_create_oauth_user(%{provider: provider, uid: uid, email: email})
+      when not is_nil(provider) and not is_nil(uid) and is_binary(email) do
+    provider = to_string(provider)
+    uid = to_string(uid)
+
+    case get_identity(provider, uid) do
+      %UserIdentity{user_id: user_id} -> {:ok, get_user!(user_id)}
+      nil -> create_identity_for_email(provider, uid, email)
+    end
+  end
+
+  def find_or_create_oauth_user(_), do: {:error, :no_email}
+
+  defp get_identity(provider, uid) do
+    Repo.get_by(UserIdentity, provider: provider, provider_uid: uid)
+  end
+
+  defp create_identity_for_email(provider, uid, email) do
+    Repo.transact(fn ->
+      with {:ok, user} <- get_or_create_confirmed_user(email),
+           {:ok, _identity} <- insert_identity(user, provider, uid, email) do
+        {:ok, user}
+      end
+    end)
+  end
+
+  defp get_or_create_confirmed_user(email) do
+    case get_user_by_email(email) do
+      %User{} = user ->
+        {:ok, user}
+
+      nil ->
+        %User{}
+        |> User.email_changeset(%{email: email})
+        |> Ecto.Changeset.put_change(:confirmed_at, DateTime.utc_now(:second))
+        |> Repo.insert()
+    end
+  end
+
+  defp insert_identity(user, provider, uid, email) do
+    user
+    |> Ecto.build_assoc(:identities)
+    |> UserIdentity.changeset(%{
+      provider: provider,
+      provider_uid: uid,
+      provider_email: email
+    })
+    |> Repo.insert()
   end
 
   ## Token helper
