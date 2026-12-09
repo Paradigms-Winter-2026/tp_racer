@@ -76,8 +76,23 @@ defmodule TpRacer.Accounts do
   """
   def register_user(attrs) do
     %User{}
-    |> User.email_changeset(attrs)
+    |> User.registration_changeset(attrs)
     |> Repo.insert()
+  end
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for tracking user registration changes.
+
+  See `TpRacer.Accounts.User.registration_changeset/3` for supported options.
+
+  ## Examples
+
+      iex> change_user_registration(user)
+      %Ecto.Changeset{data: %User{}}
+
+  """
+  def change_user_registration(user, attrs \\ %{}, opts \\ []) do
+    User.registration_changeset(user, attrs, opts)
   end
 
   ## Settings
@@ -288,15 +303,18 @@ defmodule TpRacer.Accounts do
 
   Only pass emails the provider has verified. Returns `{:error, :no_email}`
   if the provider gave none.
+
+  A new user's username comes from the optional `:nickname` (e.g. the GitHub
+  login), or else the part of the email before the `@`.
   """
-  def find_or_create_oauth_user(%{provider: provider, uid: uid, email: email})
+  def find_or_create_oauth_user(%{provider: provider, uid: uid, email: email} = attrs)
       when not is_nil(provider) and not is_nil(uid) and is_binary(email) do
     provider = to_string(provider)
     uid = to_string(uid)
 
     case get_identity(provider, uid) do
       %UserIdentity{user_id: user_id} -> {:ok, get_user!(user_id)}
-      nil -> create_identity_for_email(provider, uid, email)
+      nil -> create_identity_for_email(provider, uid, email, attrs[:nickname])
     end
   end
 
@@ -306,26 +324,55 @@ defmodule TpRacer.Accounts do
     Repo.get_by(UserIdentity, provider: provider, provider_uid: uid)
   end
 
-  defp create_identity_for_email(provider, uid, email) do
+  defp create_identity_for_email(provider, uid, email, nickname) do
     Repo.transact(fn ->
-      with {:ok, user} <- get_or_create_confirmed_user(email),
+      with {:ok, user} <- get_or_create_confirmed_user(email, nickname),
            {:ok, _identity} <- insert_identity(user, provider, uid, email) do
         {:ok, user}
       end
     end)
   end
 
-  defp get_or_create_confirmed_user(email) do
+  defp get_or_create_confirmed_user(email, nickname) do
     case get_user_by_email(email) do
       %User{} = user ->
         {:ok, user}
 
       nil ->
+        username = available_username(nickname || email)
+
         %User{}
-        |> User.email_changeset(%{email: email})
+        |> User.registration_changeset(%{email: email, username: username})
         |> Ecto.Changeset.put_change(:confirmed_at, DateTime.utc_now(:second))
         |> Repo.insert()
     end
+  end
+
+  # Turns a GitHub login or an email into a username that passes
+  # `User.registration_changeset/3` and isn't taken yet:
+  # "jane.doe@example.com" -> "jane_doe", then "jane_doe_4821" if that exists.
+  defp available_username(source) do
+    base =
+      source
+      |> String.split("@")
+      |> hd()
+      |> String.replace(~r/[^a-zA-Z0-9_]/, "_")
+      |> String.slice(0, 20)
+      |> String.pad_trailing(3, "_")
+
+    if username_taken?(base), do: username_with_suffix(base), else: base
+  end
+
+  defp username_with_suffix(base) do
+    suffix = "_#{:rand.uniform(9999)}"
+    candidate = String.slice(base, 0, 20 - String.length(suffix)) <> suffix
+
+    if username_taken?(candidate), do: username_with_suffix(base), else: candidate
+  end
+
+  # username is citext, so this check ignores case like the unique index does
+  defp username_taken?(username) do
+    Repo.exists?(from u in User, where: u.username == ^username)
   end
 
   defp insert_identity(user, provider, uid, email) do
