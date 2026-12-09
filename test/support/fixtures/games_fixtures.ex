@@ -15,7 +15,7 @@ defmodule TpRacer.GamesFixtures do
   end
 
   @doc """
-  Creates a game with the scoped user joined (unfinished).
+  Creates a game with the scoped user joined (not started, unfinished).
   """
   def game_fixture(scope, attrs \\ %{}) do
     {:ok, game} = Games.create_game(scope, valid_game_attributes(attrs))
@@ -23,13 +23,21 @@ defmodule TpRacer.GamesFixtures do
   end
 
   @doc """
-  Moves a game's `start_time` `ms` milliseconds into the past, as if the
-  race started that long ago.
+  Creates a game with the scoped user joined and starts it.
   """
-  def backdate_game(%Game{id: id} = game, ms) do
+  def started_game_fixture(scope, attrs \\ %{}) do
+    {:ok, game} = Games.start_game(scope, game_fixture(scope, attrs))
+    game
+  end
+
+  @doc """
+  Sets a game's `start_time` to `ms` milliseconds ago, as if the race
+  started that long ago. Works on games that have not been started yet.
+  """
+  def backdate_game(%Game{id: id}, ms) do
     {1, _} =
       Repo.update_all(from(g in Game, where: g.id == ^id),
-        set: [start_time: DateTime.add(game.start_time, -ms, :millisecond)]
+        set: [start_time: DateTime.add(DateTime.utc_now(), -ms, :millisecond)]
       )
 
     Repo.get!(Game, id)
@@ -43,7 +51,7 @@ defmodule TpRacer.GamesFixtures do
   tests of reading results. Test `finish_game/3` itself through the context.
   """
   def finished_game_fixture(scope, game_attrs \\ %{}, result_attrs \\ %{}) do
-    game = game_fixture(scope, game_attrs)
+    game = started_game_fixture(scope, game_attrs)
     result = Enum.into(result_attrs, %{play_ms: 30_000, ranking: 1, characters_typed: 160})
 
     {1, _} =

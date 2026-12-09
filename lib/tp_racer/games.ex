@@ -26,7 +26,7 @@ defmodule TpRacer.Games do
 
       %{
         id: game_id,
-        start_time: ~U[...],
+        start_time: ~U[...],  # nil if the race never started
         word_count: 25,
         completed: true,
         ranking: 1,
@@ -134,6 +134,37 @@ defmodule TpRacer.Games do
   end
 
   @doc """
+  Starts the race: sets the game's `start_time` to now, on the app server's
+  clock (the same clock `finish_game/3` reads). Time spent before this, such
+  as waiting in the lobby, is not counted towards anyone's `play_ms`.
+
+  Only a player who joined the game can start it, and a game starts once.
+
+  Returns `{:ok, game}` and sets start_time if it was previously nil,
+  or `{:error, :not_found}` if the scoped user has not joined the game,
+  or `{:error, :already_started}` if the game is has already started.
+  """
+  def start_game(%Scope{user: user}, %Game{id: game_id}) do
+    joined? =
+      from(gp in GamePlayer, where: gp.game_id == ^game_id and gp.user_id == ^user.id)
+      |> Repo.exists?()
+
+    if joined? do
+      # Only accept a start time if it was previously nil to ensure atomaticity.
+      # If two players start the game at the same time, only one update wins and the
+      # other sees :already_started.
+      from(g in Game, where: g.id == ^game_id and is_nil(g.start_time), select: g)
+      |> Repo.update_all(set: [start_time: DateTime.utc_now()])
+      |> case do
+        {1, [game]} -> {:ok, game}
+        {0, []} -> {:error, :already_started}
+      end
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @doc """
   Records the scoped user's result for a game they joined.
 
   `attrs` holds only `:characters_typed`. Everything timing-related is
@@ -141,7 +172,7 @@ defmodule TpRacer.Games do
 
     * `play_ms` is the time from the game's `start_time` until the finish
       reaches the server, measured on the app server's clock (which also
-      sets `start_time`).
+      sets `start_time` in `start_game/2`).
     * `ranking` is the order in which finishes reach the server (the first
       player to finish gets 1). Since every player is timed from the same
       `start_time`, this is also the order of `play_ms`.
@@ -150,7 +181,9 @@ defmodule TpRacer.Games do
   players cannot get the same ranking.
 
   Returns `{:error, :not_found}` if the user never joined the game,
-  or `{:error, :already_finished}` if their result was already recorded.
+  `{:error, :not_started}` if the game has not been started with
+  `start_game/2`, or `{:error, :already_finished}` if their result was
+  already recorded.
 
   Recorded results are immutable: the database also rejects overwriting one
   (see the `game_players_result_immutable` trigger).
@@ -165,6 +198,9 @@ defmodule TpRacer.Games do
       case Repo.get_by(GamePlayer, game_id: game_id, user_id: user.id) do
         nil ->
           {:error, :not_found}
+
+        %GamePlayer{} when is_nil(game.start_time) ->
+          {:error, :not_started}
 
         %GamePlayer{play_ms: recorded} when not is_nil(recorded) ->
           {:error, :already_finished}

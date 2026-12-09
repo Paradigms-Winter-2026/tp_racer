@@ -12,7 +12,7 @@ defmodule TpRacer.GamesTest do
       scope = user_scope_fixture()
 
       assert {:ok, %Game{} = game} = Games.create_game(scope, valid_game_attributes())
-      assert %DateTime{} = game.start_time
+      assert is_nil(game.start_time), "a game has no start time until the race starts"
       assert Repo.get_by(GamePlayer, game_id: game.id, user_id: scope.user.id)
     end
 
@@ -37,6 +37,57 @@ defmodule TpRacer.GamesTest do
       game = game_fixture(scope)
 
       assert {:error, %Ecto.Changeset{}} = Games.join_game(scope, game)
+    end
+  end
+
+  describe "start_game/2" do
+    test "sets the start time to now" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope)
+      before = DateTime.utc_now()
+
+      assert {:ok, %Game{start_time: %DateTime{} = start_time}} = Games.start_game(scope, game)
+      assert DateTime.compare(start_time, before) != :lt
+      assert Repo.get!(Game, game.id).start_time == start_time
+    end
+
+    test "excludes the time before the start from play_ms" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope)
+
+      # Everything up to here is lobby time: the game exists but has not started.
+      lobby_ended_at = DateTime.utc_now()
+
+      {:ok, game} = Games.start_game(scope, game)
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
+      finished_at = DateTime.utc_now()
+
+      # The clock starts at start_game/2, not at create_game/2...
+      assert DateTime.compare(game.start_time, lobby_ended_at) != :lt
+
+      # ...so play_ms can be no longer than the time since the lobby ended.
+      since_lobby_ms =
+        finished_at |> DateTime.diff(lobby_ended_at, :microsecond) |> Kernel./(1000) |> ceil()
+
+      assert player.play_ms <= since_lobby_ms
+    end
+
+    test "any player who joined can start it, but only once" do
+      first = user_scope_fixture()
+      second = user_scope_fixture()
+      game = game_fixture(first)
+      {:ok, _} = Games.join_game(second, game)
+
+      assert {:ok, started} = Games.start_game(second, game)
+      assert {:error, :already_started} = Games.start_game(first, game)
+      assert Repo.get!(Game, game.id).start_time == started.start_time
+    end
+
+    test "returns :not_found when the user never joined" do
+      game = game_fixture(user_scope_fixture())
+
+      assert {:error, :not_found} = Games.start_game(user_scope_fixture(), game)
+      assert is_nil(Repo.get!(Game, game.id).start_time)
     end
   end
 
@@ -85,7 +136,7 @@ defmodule TpRacer.GamesTest do
 
     test "requires characters_typed" do
       scope = user_scope_fixture()
-      game = game_fixture(scope)
+      game = started_game_fixture(scope)
 
       assert {:error, changeset} = Games.finish_game(scope, game, %{})
       assert %{characters_typed: ["can't be blank"]} = errors_on(changeset)
@@ -94,7 +145,7 @@ defmodule TpRacer.GamesTest do
 
     test "rejects characters_typed below the game's character_count" do
       scope = user_scope_fixture()
-      game = game_fixture(scope, %{character_count: 150})
+      game = started_game_fixture(scope, %{character_count: 150})
 
       assert {:error, changeset} = Games.finish_game(scope, game, %{characters_typed: 149})
       assert %{characters_typed: ["must be greater than or equal to 150"]} = errors_on(changeset)
@@ -106,7 +157,7 @@ defmodule TpRacer.GamesTest do
 
     test "does not overwrite a recorded result" do
       scope = user_scope_fixture()
-      game = game_fixture(scope)
+      game = started_game_fixture(scope)
 
       assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
 
@@ -119,7 +170,7 @@ defmodule TpRacer.GamesTest do
 
     test "the database rejects overwriting a recorded result" do
       scope = user_scope_fixture()
-      game = game_fixture(scope)
+      game = started_game_fixture(scope)
 
       {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
 
@@ -134,8 +185,16 @@ defmodule TpRacer.GamesTest do
       assert play_ms == player.play_ms
     end
 
+    test "returns :not_started before the race starts" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope)
+
+      assert {:error, :not_started} = Games.finish_game(scope, game, %{characters_typed: 160})
+      assert [%{completed: false}] = Games.list_games(scope)
+    end
+
     test "returns :not_found when the user never joined" do
-      game = game_fixture(user_scope_fixture())
+      game = started_game_fixture(user_scope_fixture())
 
       assert {:error, :not_found} =
                Games.finish_game(user_scope_fixture(), game, %{characters_typed: 160})
