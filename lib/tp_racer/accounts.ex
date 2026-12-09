@@ -63,41 +63,35 @@ defmodule TpRacer.Accounts do
   ## User registration
 
   @doc """
-  Registers a user with an email and password.
+  Registers an unconfirmed user with only an email.
 
-  The account starts unconfirmed. Send the confirmation email with
+  If the email belongs to an unconfirmed account, that account is returned
+  so the setup link can be sent again. Send the link with
   `deliver_user_confirmation_instructions/2`.
-
-  ## Examples
-
-      iex> register_user(%{email: "foo@example.com", password: "a long password"})
-      {:ok, %User{}}
-
-      iex> register_user(%{email: "bad"})
-      {:error, %Ecto.Changeset{}}
-
   """
   def register_user(attrs) do
-    %User{}
-    |> User.registration_changeset(attrs)
-    |> Repo.insert()
+    email = attrs[:email] || attrs["email"]
+
+    case is_binary(email) && get_user_by_email(email) do
+      %User{confirmed_at: nil} = user ->
+        {:ok, user}
+
+      _ ->
+        %User{}
+        |> User.email_changeset(attrs)
+        |> Repo.insert()
+    end
   end
 
   @doc """
   Returns an `%Ecto.Changeset{}` for tracking user registration changes.
 
-  By default the password is not hashed and uniqueness is not checked, which
-  is what you want for live validation in a form. Pass options to override.
-
-  ## Examples
-
-      iex> change_user_registration(%User{})
-      %Ecto.Changeset{data: %User{}}
-
+  By default uniqueness is not checked, which is what you want for live
+  validation in a form. Pass options to override.
   """
   def change_user_registration(user, attrs \\ %{}, opts \\ []) do
-    opts = Keyword.merge([hash_password: false, validate_unique: false], opts)
-    User.registration_changeset(user, attrs, opts)
+    opts = Keyword.merge([validate_unique: false], opts)
+    User.email_changeset(user, attrs, opts)
   end
 
   ## Settings
@@ -265,18 +259,38 @@ defmodule TpRacer.Accounts do
   end
 
   @doc """
-  Confirms a user by the given token.
-
-  This does not log the user in. Returns `{:ok, user}` or `:error`.
+  Returns the unconfirmed user for a valid confirmation token, or `nil`.
   """
-  def confirm_user(token) do
+  def get_user_by_confirmation_token(token) do
     with {:ok, query} <- UserToken.verify_confirm_token_query(token),
-         {%User{} = user, _token} <- Repo.one(query),
-         {:ok, {user, _expired}} <-
-           user |> User.confirm_changeset() |> update_user_and_delete_all_tokens() do
-      {:ok, user}
+         {%User{confirmed_at: nil} = user, _token} <- Repo.one(query) do
+      user
     else
-      _ -> :error
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Sets the password and confirms the account in one update.
+
+  This does not log the user in. All of the user's tokens are deleted, so the
+  link only works once. Returns `{:ok, user}`, `{:error, changeset}` for an
+  invalid password, or `{:error, :invalid_token}`.
+  """
+  def confirm_user_with_password(token, attrs) do
+    case get_user_by_confirmation_token(token) do
+      nil ->
+        {:error, :invalid_token}
+
+      user ->
+        changeset =
+          user
+          |> User.password_changeset(attrs)
+          |> User.confirm_changeset()
+
+        with {:ok, {user, _expired}} <- update_user_and_delete_all_tokens(changeset) do
+          {:ok, user}
+        end
     end
   end
 
@@ -381,10 +395,10 @@ defmodule TpRacer.Accounts do
     end
   end
 
-  # An unconfirmed account's password was set by whoever registered it, not
-  # necessarily the owner of the email. The provider has now verified the
-  # email, so confirm the account and discard that password. Tokens are
-  # deleted too, which also invalidates any pending confirmation link.
+  # An unconfirmed account may carry a password set by someone other than the
+  # owner of the email. The provider has now verified the email, so confirm
+  # the account and discard any password. Tokens are deleted too, which also
+  # invalidates any pending confirmation link.
   defp confirm_oauth_user(user) do
     user
     |> User.confirm_changeset()

@@ -33,25 +33,12 @@ defmodule TpRacerWeb.UserLive.Registration do
             phx-mounted={JS.focus()}
           />
 
-          <.input
-            field={@form[:password]}
-            type="password"
-            label="Password"
-            autocomplete="new-password"
-            required
-          />
+          <p class="text-sm opacity-70 mb-4">
+            We’ll email you a link to set your password.
+          </p>
 
-          <.input
-            field={@form[:password_confirmation]}
-            type="password"
-            label="Confirm password"
-            autocomplete="new-password"
-            spellcheck="false"
-            required
-          />
-
-          <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
-            Create an account
+          <.button phx-disable-with="Sending link..." class="btn btn-primary w-full">
+            Email me a setup link
           </.button>
         </.form>
 
@@ -77,7 +64,7 @@ defmodule TpRacerWeb.UserLive.Registration do
   end
 
   def mount(_params, _session, socket) do
-    changeset = Accounts.change_user_registration(%User{}, %{})
+    changeset = Accounts.change_user_registration(%User{})
     {:ok, assign_form(socket, changeset), temporary_assigns: [form: nil]}
   end
 
@@ -93,10 +80,7 @@ defmodule TpRacerWeb.UserLive.Registration do
 
         {:noreply,
          socket
-         |> put_flash(
-           :info,
-           "An email was sent to #{user.email}, please access it to confirm your account."
-         )
+         |> put_flash(:info, "Check #{user.email} for a link to set your password.")
          |> push_navigate(to: ~p"/users/log-in")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
