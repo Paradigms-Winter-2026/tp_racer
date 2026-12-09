@@ -11,7 +11,9 @@ WORKDIR /app
 
 RUN mix local.hex --force && mix local.rebar --force
 
-ENV MIX_ENV=dev
+# MIX_ENV is deliberately left unset: Mix defaults to dev for `mix phx.server`,
+# while `mix test`/`mix precommit` switch to the test env on their own.
+# Setting it here would force the tests to run against the dev config.
 
 COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 RUN chmod +x /usr/local/bin/dev-entrypoint.sh
