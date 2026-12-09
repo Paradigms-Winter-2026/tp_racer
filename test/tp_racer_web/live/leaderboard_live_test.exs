@@ -45,6 +45,12 @@ defmodule TpRacerWeb.LeaderboardLiveTest do
       assert has_element?(view, "#rank-1", "fast")
     end
 
+    test "usernames link to the player's stats page", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/leaderboard")
+
+      assert has_element?(view, ~s|#rank-1 a[href="/stats/fast"]|)
+    end
+
     test "tabs switch between boards and re-rank players", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/leaderboard")
 

@@ -76,7 +76,15 @@ defmodule TpRacerWeb.LeaderboardComponents do
           {@rank}
         </span>
       </td>
-      <td class={@cell}>{@username}</td>
+      <td class={@cell}>
+        <%!-- TODO: switch to ~p"/stats/#{@username}" once that route exists --%>
+        <.link
+          navigate={"/stats/#{@username}"}
+          class="underline-offset-4 transition-colors hover:text-sky-300 hover:underline"
+        >
+          {@username}
+        </.link>
+      </td>
       <td class={@cell}>{one_decimal(@avg_wpm)}</td>
       <td class={@cell}>{one_decimal(@avg_accuracy)}%</td>
       <td class={[@cell, "rounded-r-lg"]}>{@wins}</td>
