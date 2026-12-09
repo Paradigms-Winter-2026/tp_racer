@@ -16,8 +16,6 @@ defmodule TpRacer.Games.Leaderboard do
 
   import Ecto.Query
 
-  alias TpRacer.Accounts.User
-  alias TpRacer.Games.Game
   alias TpRacer.Games.GamePlayer
   alias TpRacer.Repo
 
