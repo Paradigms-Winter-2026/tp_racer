@@ -160,10 +160,7 @@ defmodule TpRacer.Games do
       # Locks the game so concurrent finishes are serialized (rankings stay
       # unique). The clock is read after the lock is held to ensure
       # finish order and play_ms order agree.
-      start_time =
-        Repo.one!(
-          from g in Game, where: g.id == ^game_id, lock: "FOR UPDATE", select: g.start_time
-        )
+      game = Repo.one!(from g in Game, where: g.id == ^game_id, lock: "FOR UPDATE")
 
       case Repo.get_by(GamePlayer, game_id: game_id, user_id: user.id) do
         nil ->
@@ -172,27 +169,25 @@ defmodule TpRacer.Games do
         %GamePlayer{play_ms: recorded} when not is_nil(recorded) ->
           {:error, :already_finished}
 
-        player ->
-          player
-          |> GamePlayer.result_changeset(attrs, elapsed_ms(start_time), finished_count(game_id) + 1)
+        %GamePlayer{} = player ->
+          %GamePlayer{player | game: game}
+          |> GamePlayer.result_changeset(
+            attrs,
+            elapsed_ms(game.start_time),
+            finished_count(game_id) + 1
+          )
           |> Repo.update()
       end
     end)
   end
 
-  @doc """
-  Calculates the elapsed time since the start time.
-  Rounds up so a finish always counts as at least 1 ms.
-  """
+  # Calculates the elapsed time since the start time.
+  # Rounds up so a finish always counts as at least 1 ms.
   defp elapsed_ms(start_time) do
-    DateTime.utc_now()
-    |> DateTime.diff(start_time, :microsecond)
-    |> Kernel./(1000) |> ceil()
+    DateTime.utc_now() |> DateTime.diff(start_time, :microsecond) |> Kernel./(1000) |> ceil()
   end
 
-  @doc """
-  Counts the players who have finished a game.
-  """
+  # Counts the players who have finished a game.
   defp finished_count(game_id) do
     Repo.aggregate(
       from(gp in GamePlayer, where: gp.game_id == ^game_id and not is_nil(gp.play_ms)),

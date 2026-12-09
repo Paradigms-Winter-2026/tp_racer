@@ -92,6 +92,18 @@ defmodule TpRacer.GamesTest do
       assert [%{completed: false}] = Games.list_games(scope)
     end
 
+    test "rejects characters_typed below the game's character_count" do
+      scope = user_scope_fixture()
+      game = game_fixture(scope, %{character_count: 150})
+
+      assert {:error, changeset} = Games.finish_game(scope, game, %{characters_typed: 149})
+      assert %{characters_typed: ["must be greater than or equal to 150"]} = errors_on(changeset)
+      assert [%{completed: false}] = Games.list_games(scope)
+
+      assert {:ok, %{characters_typed: 150}} =
+               Games.finish_game(scope, game, %{characters_typed: 150})
+    end
+
     test "does not overwrite a recorded result" do
       scope = user_scope_fixture()
       game = game_fixture(scope)

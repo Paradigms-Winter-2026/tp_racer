@@ -27,8 +27,16 @@ defmodule TpRacer.Games.GamePlayer do
   Changeset for recording a finished game. Only `characters_typed` comes
   from `attrs`; `play_ms` and `ranking` are derived on the server and passed
   in by the context, and `game_id`/`user_id` are set by it too.
+
+  The `game` association must be loaded: `characters_typed` (which includes
+  mistakes) can never be less than the game's `character_count`.
   """
-  def result_changeset(game_player, attrs, play_ms, ranking) do
+  def result_changeset(
+        %__MODULE__{game: %TpRacer.Games.Game{character_count: character_count}} = game_player,
+        attrs,
+        play_ms,
+        ranking
+      ) do
     game_player
     |> cast(attrs, [:characters_typed])
     |> put_change(:play_ms, play_ms)
@@ -36,7 +44,7 @@ defmodule TpRacer.Games.GamePlayer do
     |> validate_required([:play_ms, :ranking, :characters_typed])
     |> validate_number(:play_ms, greater_than: 0)
     |> validate_number(:ranking, greater_than_or_equal_to: 1)
-    |> validate_number(:characters_typed, greater_than: 0)
+    |> validate_number(:characters_typed, greater_than_or_equal_to: character_count)
     |> check_constraint(:play_ms, name: :consistent_nullability)
     |> check_constraint(:play_ms,
       name: :game_players_result_immutable,
