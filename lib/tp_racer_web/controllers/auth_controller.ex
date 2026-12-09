@@ -7,6 +7,26 @@ defmodule TpRacerWeb.AuthController do
 
   def request(conn, _params), do: conn
 
+  # Already logged in: link the provider account to the current user.
+  # This clause must come first so it matches before the sign-in one.
+  def callback(
+        %{assigns: %{ueberauth_auth: auth, current_scope: %{user: %{} = user}}} = conn,
+        _params
+      ) do
+    case Accounts.link_identity(user, auth) do
+      {:ok, _identity} ->
+        conn
+        |> put_flash(:info, "Account linked.")
+        |> redirect(to: ~p"/users/settings")
+
+      {:error, _changeset} ->
+        conn
+        |> put_flash(:error, "That account is already linked to another user.")
+        |> redirect(to: ~p"/users/settings")
+    end
+  end
+
+  # Not logged in: normal OAuth sign-in
   def callback(%{assigns: %{ueberauth_auth: auth}} = conn, _params) do
     with {:ok, email} <- verified_email(auth),
          {:ok, user} <-

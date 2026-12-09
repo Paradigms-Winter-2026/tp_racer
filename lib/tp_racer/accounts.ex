@@ -320,6 +320,38 @@ defmodule TpRacer.Accounts do
 
   def find_or_create_oauth_user(_), do: {:error, :no_email}
 
+  @doc """
+  Links an OAuth identity from Ueberauth to an existing user.
+
+  If the user has no identity for the provider, a new row is inserted. If they
+  already have one, it is updated in place with the new `provider_uid` and
+  `provider_email`, so a user can switch to a different GitHub or Google
+  account. This relies on the unique index on `[:user_id, :provider]`.
+  """
+  def link_identity(user, %Ueberauth.Auth{} = auth) do
+    %UserIdentity{user_id: user.id}
+    |> UserIdentity.changeset(%{
+      provider: to_string(auth.provider),
+      provider_uid: to_string(auth.uid),
+      provider_email: auth.info.email
+    })
+    |> Repo.insert(
+      on_conflict: {:replace, [:provider_uid, :provider_email, :updated_at]},
+      conflict_target: [:user_id, :provider]
+    )
+  end
+
+  @doc """
+  Returns the names of the OAuth providers linked to the given user.
+
+  Each entry is the provider string stored on the identity, such as
+  `"github"` or `"google"`. Returns an empty list if the user has no linked
+  identities.
+  """
+  def list_linked_providers(user) do
+    Repo.all(from i in UserIdentity, where: i.user_id == ^user.id, select: i.provider)
+  end
+
   defp get_identity(provider, uid) do
     Repo.get_by(UserIdentity, provider: provider, provider_uid: uid)
   end

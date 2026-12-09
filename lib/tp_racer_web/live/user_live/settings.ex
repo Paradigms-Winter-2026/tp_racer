@@ -30,6 +30,18 @@ defmodule TpRacerWeb.UserLive.Settings do
 
       <div class="divider" />
 
+      <div class="flex gap-2">
+        <%= for {provider, label} <- [{"github", "GitHub"}, {"google", "Google"}] do %>
+          <.button variant="primary" href={~p"/auth/#{provider}"}>
+            {if provider in @linked_providers,
+              do: "Link a different #{label} account",
+              else: "Link #{label} account"}
+          </.button>
+        <% end %>
+      </div>
+
+      <div class="divider" />
+
       <.form
         for={@password_form}
         id="password_form"
@@ -94,6 +106,7 @@ defmodule TpRacerWeb.UserLive.Settings do
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
+      |> assign(:linked_providers, Accounts.list_linked_providers(user))
 
     {:ok, socket}
   end
