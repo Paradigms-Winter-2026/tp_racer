@@ -366,6 +366,13 @@ defmodule TpRacer.Accounts do
     Repo.all(from i in UserIdentity, where: i.user_id == ^user.id, select: i.provider)
   end
 
+  @doc """
+  Returns the identity for a provider account, or `nil`.
+  """
+  def get_user_identity(provider, uid) do
+    get_identity(to_string(provider), to_string(uid))
+  end
+
   defp get_identity(provider, uid) do
     Repo.get_by(UserIdentity, provider: provider, provider_uid: uid)
   end

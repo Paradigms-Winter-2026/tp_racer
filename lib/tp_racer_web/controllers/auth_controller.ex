@@ -13,13 +13,20 @@ defmodule TpRacerWeb.AuthController do
         %{assigns: %{ueberauth_auth: auth, current_scope: %{user: %{} = user}}} = conn,
         _params
       ) do
-    case Accounts.link_identity(user, auth) do
-      {:ok, _identity} ->
-        conn
-        |> put_flash(:info, "Account linked.")
-        |> redirect(to: ~p"/users/settings")
+    user_id = user.id
 
-      {:error, _changeset} ->
+    case Accounts.get_user_identity(auth.provider, auth.uid) do
+      # Own identity: re-authenticate. The reloaded user has no
+      # authenticated_at, so the new token gets the current time.
+      %{user_id: ^user_id} ->
+        conn
+        |> put_flash(:info, "Re-authenticated.")
+        |> UserAuth.log_in_user(Accounts.get_user!(user_id))
+
+      nil ->
+        link_account(conn, user, auth)
+
+      _other_users_identity ->
         conn
         |> put_flash(:error, "That account is already linked to another user.")
         |> redirect(to: ~p"/users/settings")
@@ -55,6 +62,17 @@ defmodule TpRacerWeb.AuthController do
     conn
     |> put_flash(:error, "Authentication failed.")
     |> redirect(to: ~p"/users/register")
+  end
+
+  defp link_account(conn, user, auth) do
+    case Accounts.link_identity(user, auth) do
+      {:ok, _identity} ->
+        put_flash(conn, :info, "Account linked.")
+
+      {:error, _changeset} ->
+        put_flash(conn, :error, "Could not link that account.")
+    end
+    |> redirect(to: ~p"/users/settings")
   end
 
   # for google we just check `email_verified` that they give us
