@@ -145,6 +145,14 @@ defmodule TpRacerWeb.RoomLiveTest do
     row = view |> element("#result-guest-other") |> render()
     assert row =~ "#{round(chars * 100 / (chars + 5))}%"
     assert row =~ "1:05"
+
+    # bread leaving afterwards doesn't take them off the results
+    ref = Process.monitor(friend)
+    Process.exit(friend, :kill)
+    assert_receive {:DOWN, ^ref, :process, _, _}
+    sync(code)
+    assert [_me] = Room.snapshot(code).players
+    assert has_element?(view, "#result-guest-other")
   end
 
   test "leaving the page leaves the room", %{conn: conn, player: player} do

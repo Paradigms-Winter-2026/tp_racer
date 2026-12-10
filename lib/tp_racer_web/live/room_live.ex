@@ -38,7 +38,7 @@ defmodule TpRacerWeb.RoomLive do
       |> assign(:max_players, @max_players)
       |> assign(:player, player)
       |> assign(:me, %{id: player.id, name: player.name, color: @my_color})
-      |> assign(progress: nil, input: "", ticking?: false)
+      |> assign(progress: nil, input: "", ticking?: false, results_round: nil)
 
     # Only the connected LiveView joins: the first (static) render runs in a
     # short-lived process, and the room would see it leave straight away.
@@ -237,6 +237,14 @@ defmodule TpRacerWeb.RoomLive do
     )
   end
 
+  # Results are fixed when the round ends. Players who leave afterwards drop
+  # out of the room's snapshot, but they stay on the results.
+  defp refresh(
+         %{assigns: %{status: :finished, snapshot: %{started_at: round}, results_round: round}} =
+           socket
+       ),
+       do: socket
+
   defp refresh(%{assigns: %{status: :finished}} = socket) do
     %{snapshot: snapshot, me: me} = socket.assigns
     char_count = Words.character_count(snapshot.words)
@@ -262,7 +270,11 @@ defmodule TpRacerWeb.RoomLive do
 
     {ranked, dnf} = Enum.split_with(rows, & &1.ranking)
 
-    assign(socket, results: Enum.sort_by(ranked, & &1.ranking), dnf: dnf)
+    assign(socket,
+      results: Enum.sort_by(ranked, & &1.ranking),
+      dnf: dnf,
+      results_round: snapshot.started_at
+    )
   end
 
   defp refresh(socket), do: socket
