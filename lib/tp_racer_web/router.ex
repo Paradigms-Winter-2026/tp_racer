@@ -69,6 +69,7 @@ defmodule TpRacerWeb.Router do
       live "/users/log-in", UserLive.Login, :new
       live "/users/confirm/:token", UserLive.Confirmation, :new
       live "/users/resend-confirmation", UserLive.ResendConfirmation, :new
+      live "/leaderboard", LeaderboardLive
     end
 
     post "/users/log-in", UserSessionController, :create

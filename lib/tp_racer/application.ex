@@ -12,6 +12,11 @@ defmodule TpRacer.Application do
       TpRacer.Repo,
       {DNSCluster, query: Application.get_env(:tp_racer, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: TpRacer.PubSub},
+
+      # Rooms register under invite code, so start registry first
+      {Registry, keys: :unique, name: TpRacer.Games.RoomRegistry},
+      TpRacer.Games.RoomSupervisor,
+
       # Start a worker by calling: TpRacer.Worker.start_link(arg)
       # {TpRacer.Worker, arg},
       # Start to serve requests, typically the last entry

@@ -4,6 +4,7 @@ defmodule TpRacer.Accounts.User do
 
   schema "users" do
     field :email, :string
+    field :username, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
@@ -15,15 +16,33 @@ defmodule TpRacer.Accounts.User do
   end
 
   @doc """
-  A user changeset for registering with an email and password.
+  A user changeset for registering a new account (email and username).
 
-  Accepts the options of both `email_changeset/3` (`:validate_unique`) and
-  `password_changeset/3` (`:hash_password`).
+  Accepts the same options as `email_changeset/3`.
   """
   def registration_changeset(user, attrs, opts \\ []) do
     user
-    |> email_changeset(attrs, opts)
-    |> password_changeset(attrs, opts)
+    |> cast(attrs, [:email, :username])
+    |> validate_email(opts)
+    |> validate_username(opts)
+  end
+
+  defp validate_username(changeset, opts) do
+    changeset =
+      changeset
+      |> validate_required([:username])
+      |> validate_length(:username, min: 3, max: 20)
+      |> validate_format(:username, ~r/^[a-zA-Z0-9_]+$/,
+        message: "can only contain letters, numbers, and underscores"
+      )
+
+    if Keyword.get(opts, :validate_unique, true) do
+      changeset
+      |> unsafe_validate_unique(:username, TpRacer.Repo)
+      |> unique_constraint(:username)
+    else
+      changeset
+    end
   end
 
   @doc """

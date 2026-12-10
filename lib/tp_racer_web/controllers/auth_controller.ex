@@ -49,7 +49,8 @@ defmodule TpRacerWeb.AuthController do
            Accounts.find_or_create_oauth_user(%{
              provider: auth.provider,
              uid: auth.uid,
-             email: email
+             email: email,
+             nickname: auth.info.nickname
            }) do
       conn
       |> put_flash(:info, "Welcome!")

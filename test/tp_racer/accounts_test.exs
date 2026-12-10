@@ -316,6 +316,62 @@ defmodule TpRacer.AccountsTest do
     end
   end
 
+  describe "find_or_create_oauth_user/1" do
+    defp oauth(attrs) do
+      Map.merge(%{provider: :github, uid: "#{System.unique_integer([:positive])}"}, attrs)
+    end
+
+    test "uses the nickname as the new user's username" do
+      {:ok, user} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: "jane-doe"})
+        )
+
+      assert user.username == "jane_doe"
+      assert user.confirmed_at
+    end
+
+    test "falls back to the email when there is no nickname" do
+      {:ok, user} = Accounts.find_or_create_oauth_user(oauth(%{email: "jane.doe@example.com"}))
+
+      assert user.username == "jane_doe"
+    end
+
+    test "adds a suffix when the username is taken, ignoring case" do
+      user_fixture(username: "jane_doe")
+
+      {:ok, user} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: "Jane_Doe"})
+        )
+
+      assert user.username =~ ~r/^Jane_Doe_\d+$/
+    end
+
+    test "makes long and short names fit the length limits" do
+      {:ok, long} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: String.duplicate("a", 39)})
+        )
+
+      {:ok, short} =
+        Accounts.find_or_create_oauth_user(oauth(%{email: unique_user_email(), nickname: "ab"}))
+
+      assert String.length(long.username) == 20
+      assert short.username == "ab_"
+    end
+
+    test "returns the existing user for a known email without changing the username" do
+      user = user_fixture()
+
+      assert {:ok, %User{id: id, username: username}} =
+               Accounts.find_or_create_oauth_user(oauth(%{email: user.email, nickname: "other"}))
+
+      assert id == user.id
+      assert username == user.username
+    end
+  end
+
   describe "inspect/2 for the User module" do
     test "does not include password" do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""
