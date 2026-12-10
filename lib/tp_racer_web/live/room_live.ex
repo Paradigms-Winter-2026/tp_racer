@@ -489,7 +489,7 @@ defmodule TpRacerWeb.RoomLive do
     ~H"""
     <.panel aria-label="Race" class="flex flex-col gap-[18px] overflow-hidden px-6 pt-5 pb-6">
       <div class="flex justify-between pr-5 pl-[176px] font-silk text-sm text-dim">
-        <span>◂ TEAR FROM HERE</span><span>CARDBOARD = FINISH ▸</span>
+        <span>◂ TEAR FROM HERE</span><span>FINISH ▸</span>
       </div>
       <.lane
         :for={lane <- @lanes}

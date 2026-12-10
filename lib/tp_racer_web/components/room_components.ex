@@ -99,6 +99,9 @@ defmodule TpRacerWeb.RoomComponents do
       )
 
     ~H"""
+    <%!-- The race roll has its sheet erased so the sheets above can slide
+         under it. Once a lane is done there are none left, so it switches to
+         the full roll with its own sheet. --%>
     <div
       id={"lane-#{@player.id}"}
       class={[
@@ -148,7 +151,11 @@ defmodule TpRacerWeb.RoomComponents do
 
       <div class="relative z-[2] shrink-0" style={"width: #{@roll_w}px; height: #{@roll_h}px"}>
         <img
-          src={~p"/images/tp/roll-race.png"}
+          src={
+            if @player.idx >= length(@words),
+              do: ~p"/images/tp/roll-race-done.png",
+              else: ~p"/images/tp/roll-race.png"
+          }
           alt=""
           width={@roll_w}
           height={@roll_h}
