@@ -21,6 +21,12 @@ defmodule TpRacerWeb.RoomComponents do
     router: TpRacerWeb.Router,
     statics: TpRacerWeb.static_paths()
 
+  @doc ~S"""
+  A DOM-safe version of a player id (`"guest:abc"` becomes `"guest-abc"`),
+  so it works in CSS selectors.
+  """
+  def dom_id(id), do: String.replace(id, ~r/[^A-Za-z0-9_-]/, "-")
+
   @doc "A player's card in the waiting room."
   attr :player, :map, required: true
   attr :me?, :boolean, default: false
@@ -28,7 +34,7 @@ defmodule TpRacerWeb.RoomComponents do
   def player_card(assigns) do
     ~H"""
     <li
-      id={"player-#{@player.id}"}
+      id={"player-#{dom_id(@player.id)}"}
       class={[
         "box-border flex flex-col items-center gap-2 rounded-[14px] px-3.5 pt-6 pb-3.5",
         if(@me?,
@@ -103,7 +109,7 @@ defmodule TpRacerWeb.RoomComponents do
          under it. Once a lane is done there are none left, so it switches to
          the full roll with its own sheet. --%>
     <div
-      id={"lane-#{@player.id}"}
+      id={"lane-#{dom_id(@player.id)}"}
       class={[
         "flex items-end gap-4 rounded-[14px] px-5",
         @me? && "bg-mint/7 py-2.5"
@@ -228,7 +234,7 @@ defmodule TpRacerWeb.RoomComponents do
   def result_row(assigns) do
     ~H"""
     <li
-      id={"result-#{@player.id}"}
+      id={"result-#{dom_id(@player.id)}"}
       class={[
         "grid h-[92px] grid-cols-[64px_96px_1fr_110px_90px_80px] items-center gap-4 rounded-[14px] px-4",
         if(@me?,

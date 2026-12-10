@@ -1,350 +1,289 @@
 defmodule TpRacerWeb.RoomLive do
   @moduledoc """
-  The room screens: waiting room, countdown, the race (Race B: every player
-  is a roll), waiting for the others, and results.
+  The room screens: waiting room, countdown, the race (every player is a
+  roll), waiting for the others, and results.
 
-  UI only for now. Everything runs on demo data inside this LiveView: three
-  bots race at fixed speeds and your typing is checked locally, so the whole
-  flow can be clicked through. The backend hookup should replace the demo
-  state (see TODO(backend) notes) with the room server's snapshot and
-  `TpRacer.Games.Progress`.
-
-  Jump straight to a screen with `?view=`:
-
-    * `lobby` (default, you're the host), `lobby_guest`
-    * `countdown`, `race`, `waiting`
-    * `results` (you won), `results_last` (you came last)
+  Driven by the room server (`TpRacer.Games.Room`): the page joins the room
+  from its own LiveView process once connected (the room monitors that
+  process, so closing the tab or navigating away leaves the room) and
+  re-renders from every `{:room_updated, snapshot}` broadcast. Your own
+  typing is tracked with `TpRacer.Games.Progress` and reported to the room
+  word by word.
   """
   use TpRacerWeb, :live_view
 
   import TpRacerWeb.RoomComponents
 
-  alias TpRacer.Games.{Player, Words}
+  alias TpRacer.Games.{Progress, Room, Words}
   alias TpRacerWeb.GuestSession
 
   @max_players 8
   @word_counts [10, 25, 50, 100]
-  @countdown_ms 3_000
   @tick_ms 250
 
-  # Demo opponents: name, colour and a steady typing speed
-  @bots [
-    %{
-      id: "bread",
-      name: "bread",
-      color: "#F7B2D0",
-      target_wpm: 62,
-      accuracy: "96%",
-      guest?: false
-    },
-    %{
-      id: "dough",
-      name: "dough",
-      color: "#B9A6F5",
-      target_wpm: 48,
-      accuracy: "95%",
-      guest?: false
-    },
-    %{
-      id: "guest-3f9a",
-      name: "guest-3f9a",
-      color: "#FFE29A",
-      target_wpm: 38,
-      accuracy: "88%",
-      guest?: true
-    }
-  ]
+  @my_color "#8FE9E1"
+  # Everyone else, in the order they joined
+  @colors ["#F7B2D0", "#B9A6F5", "#FFE29A", "#EDE7FF", "#F4EBD8", "#B3AACF", "#FFFDF7"]
 
   @impl true
   def mount(%{"code" => code}, session, socket) do
-    # The real player (signed-in user or session guest), for the backend hookup
+    code = String.upcase(code)
     player = GuestSession.player(socket.assigns.current_scope, session)
-
-    {:ok,
-     socket
-     |> assign(:page_title, "Room #{code}")
-     |> assign(:code, String.upcase(code))
-     |> assign(:word_counts, @word_counts)
-     |> assign(:max_players, @max_players)
-     |> assign(:player, player)
-     |> assign(:me, me(player))
-     |> assign(:word_count, 25)
-     |> assign(:dnf, [])}
-  end
-
-  @impl true
-  def handle_params(params, _uri, socket) do
-    {:noreply, demo(socket, Map.get(params, "view", "lobby"))}
-  end
-
-  # -- demo states --------------------------------------------------------
-
-  defp demo(socket, "lobby_guest"), do: socket |> assign(:host?, false) |> to_lobby()
-  defp demo(socket, "countdown"), do: socket |> assign(:host?, true) |> start_countdown()
-
-  defp demo(socket, "race") do
-    socket |> assign(:host?, true) |> start_race(now() - 1)
-  end
-
-  defp demo(socket, "waiting") do
-    # You've just finished; the bots are still going.
-    socket
-    |> assign(:host?, true)
-    |> start_race(now() - 8_000)
-    |> then(fn s ->
-      words = s.assigns.words
-
-      assign(s,
-        idx: length(words),
-        typed: Words.character_count(words),
-        errors: 2,
-        finished_at: now() - 200
-      )
-    end)
-    |> refresh()
-  end
-
-  defp demo(socket, "results"), do: socket |> assign(:host?, true) |> demo_results(:won)
-  defp demo(socket, "results_last"), do: socket |> assign(:host?, false) |> demo_results(:last)
-  defp demo(socket, _lobby), do: socket |> assign(:host?, true) |> to_lobby()
-
-  defp to_lobby(socket) do
-    socket
-    |> assign(status: :lobby, idx: 0, input: "", started_at: nil, finished_at: nil, dnf: [])
-    |> assign(:players, lobby_players(socket.assigns.me, socket.assigns.host?))
-  end
-
-  defp lobby_players(me, host?) do
-    bots =
-      @bots
-      |> Enum.with_index()
-      |> Enum.map(fn {bot, i} -> Map.put(bot, :host?, not host? and i == 0) end)
-
-    [Map.put(me, :host?, host?) | bots]
-  end
-
-  defp start_countdown(socket) do
-    socket
-    |> assign(:players, lobby_players(socket.assigns.me, socket.assigns.host?))
-    |> assign(:words, Words.random(socket.assigns.word_count))
-    |> assign(status: :countdown, idx: 0, input: "", typed: 0, errors: 0, finished_at: nil)
-    |> assign(:started_at, now() + @countdown_ms)
-    |> assign(:dnf, [])
-    |> schedule_tick()
-    |> refresh()
-  end
-
-  defp start_race(socket, started_at) do
-    socket
-    |> assign(:players, lobby_players(socket.assigns.me, socket.assigns.host?))
-    |> assign(:words, Words.random(socket.assigns.word_count))
-    |> assign(status: :racing, idx: 0, input: "", typed: 0, errors: 0, finished_at: nil)
-    |> assign(:started_at, started_at)
-    |> assign(:dnf, [])
-    |> schedule_tick()
-    |> refresh()
-  end
-
-  defp demo_results(socket, outcome) do
-    me = socket.assigns.me
-
-    {my_rank, my_stats} =
-      case outcome do
-        :won -> {1, %{wpm: 94, accuracy: "98%", time: "0:19"}}
-        :last -> {4, %{wpm: 31, accuracy: "85%", time: "0:58"}}
-      end
-
-    bot_ranks = if outcome == :won, do: [2, 3, 4], else: [1, 2, 3]
-    bot_times = ["0:24", "0:31", "0:39"]
-
-    bots =
-      for {{bot, rank}, time} <- Enum.zip(Enum.zip(@bots, bot_ranks), bot_times) do
-        bot
-        |> Map.merge(%{ranking: rank, wpm: bot.target_wpm, time: time, host?: false})
-      end
-
-    results =
-      [Map.merge(me, Map.put(my_stats, :ranking, my_rank)) | bots]
-      |> Enum.sort_by(& &1.ranking)
-
-    dnf = [
-      %{
-        id: "slowpoke",
-        name: "slowpoke",
-        color: "#B3AACF",
-        ranking: nil,
-        wpm: nil,
-        accuracy: nil,
-        time: nil
-      }
-    ]
-
-    socket
-    |> assign(:players, lobby_players(me, socket.assigns.host?))
-    |> assign(status: :finished, results: results, dnf: dnf)
-  end
-
-  # -- events ---------------------------------------------------------------
-
-  @impl true
-  def handle_event("set_word_count", %{"count" => count}, %{assigns: %{host?: true}} = socket) do
-    # TODO(backend): Room.set_word_count/3
-    {:noreply, assign(socket, :word_count, String.to_integer(count))}
-  end
-
-  def handle_event("start_race", _params, %{assigns: %{host?: true}} = socket) do
-    # TODO(backend): Room.start_round/2; the countdown comes from the room snapshot.
-    {:noreply, start_countdown(socket)}
-  end
-
-  def handle_event("play_again", _params, %{assigns: %{host?: true}} = socket) do
-    {:noreply, start_countdown(socket)}
-  end
-
-  # Typing. The hook sends "type" as the box changes and "submit_word" on space.
-  # TODO(backend): feed these through Progress.input/3 and report to the room.
-  def handle_event("type", %{"value" => value}, %{assigns: %{status: :racing}} = socket) do
-    %{words: words, idx: idx, input: input} = socket.assigns
-    word = Enum.at(words, idx)
 
     socket =
       socket
-      |> assign(
-        :typed,
-        socket.assigns.typed + max(String.length(value) - String.length(input), 0)
-      )
-      |> assign(:errors, socket.assigns.errors + new_mistakes(input, value, word))
+      |> assign(:page_title, "Room #{code}")
+      |> assign(:code, code)
+      |> assign(:word_counts, @word_counts)
+      |> assign(:max_players, @max_players)
+      |> assign(:player, player)
+      |> assign(:me, %{id: player.id, name: player.name, color: @my_color})
+      |> assign(progress: nil, input: "", ticking?: false)
 
-    if idx == length(words) - 1 and value == word do
-      {:reply, %{clear: true}, socket |> advance() |> refresh()}
-    else
-      {:reply, %{clear: false}, socket |> assign(:input, value) |> refresh()}
+    # Only the connected LiveView joins: the first (static) render runs in a
+    # short-lived process, and the room would see it leave straight away.
+    result =
+      if connected?(socket) do
+        Room.subscribe(code)
+        Room.join(code, player)
+      else
+        case Room.snapshot(code) do
+          {:error, _} = error -> error
+          snapshot -> {:ok, snapshot}
+        end
+      end
+
+    case result do
+      {:ok, snapshot} ->
+        {:ok, apply_snapshot(socket, snapshot)}
+
+      {:error, reason} ->
+        {:ok,
+         socket
+         |> put_flash(:error, join_error(reason))
+         |> push_navigate(to: ~p"/")}
     end
   end
 
-  def handle_event("submit_word", %{"value" => value}, %{assigns: %{status: :racing}} = socket) do
-    if value == Enum.at(socket.assigns.words, socket.assigns.idx) do
-      {:reply, %{ok: true},
-       socket |> assign(:typed, socket.assigns.typed + 1) |> advance() |> refresh()}
-    else
-      {:reply, %{ok: false}, socket}
-    end
-  end
+  defp join_error(:room_full), do: "That room is full."
+  defp join_error(:round_in_progress), do: "That race has already started."
+  defp join_error(_not_found), do: "Room not found."
 
-  def handle_event(event, _params, socket) when event in ["type", "submit_word"] do
-    {:reply, %{ok: false, clear: false}, socket}
-  end
-
-  defp advance(socket) do
-    idx = socket.assigns.idx + 1
-    finished_at = if idx == length(socket.assigns.words), do: now()
-    assign(socket, idx: idx, input: "", finished_at: finished_at)
-  end
-
-  # Letters typed this change that don't match the word
-  defp new_mistakes(old, new, word) do
-    new
-    |> String.graphemes()
-    |> Enum.with_index()
-    |> Enum.count(fn {ch, i} -> i >= String.length(old) and ch != String.at(word || "", i) end)
-  end
-
-  # -- clock ----------------------------------------------------------------
+  # -- room updates -----------------------------------------------------------
 
   @impl true
+  def handle_info({:room_updated, snapshot}, socket) do
+    {:noreply, apply_snapshot(socket, snapshot)}
+  end
+
   def handle_info(:tick, socket) do
-    socket = refresh(socket)
+    socket = socket |> assign(:ticking?, false) |> refresh() |> ensure_ticking()
+    {:noreply, socket}
+  end
+
+  defp apply_snapshot(socket, snapshot) do
+    me_id = socket.assigns.player.id
+    progress = socket.assigns.progress
+
+    # A new round: start a fresh Progress for its words
+    new_round? =
+      snapshot.status in [:countdown, :racing] and
+        (is_nil(progress) or progress.started_at != snapshot.started_at)
 
     socket =
-      case socket.assigns do
-        %{status: :countdown, started_at: started_at} ->
-          if now() >= started_at, do: assign(socket, :status, :racing), else: socket
+      if new_round?,
+        do:
+          assign(socket, progress: Progress.new(snapshot.words, snapshot.started_at), input: ""),
+        else: socket
 
-        %{status: :racing, lanes: lanes} ->
-          if Enum.all?(lanes, & &1.ranking), do: finish_race(socket), else: socket
+    socket
+    |> assign(:snapshot, snapshot)
+    |> assign(:status, snapshot.status)
+    |> assign(:host?, snapshot.host_id == me_id)
+    |> assign(:word_count, snapshot.word_count)
+    |> assign(:words, snapshot.words)
+    |> assign(:started_at, snapshot.started_at)
+    |> assign(:players, cards(snapshot, me_id))
+    |> refresh()
+    |> ensure_ticking()
+  end
 
-        _ ->
+  # Waiting room cards, in join order
+  defp cards(snapshot, me_id) do
+    for p <- snapshot.players do
+      %{
+        id: p.id,
+        name: p.name,
+        color: color(snapshot, p.id, me_id),
+        guest?: p.guest,
+        host?: p.id == snapshot.host_id
+      }
+    end
+  end
+
+  defp color(_snapshot, id, id), do: @my_color
+
+  defp color(snapshot, id, me_id) do
+    index =
+      snapshot.players
+      |> Enum.reject(&(&1.id == me_id))
+      |> Enum.find_index(&(&1.id == id))
+
+    Enum.at(@colors, rem(index || 0, length(@colors)))
+  end
+
+  # The countdown and the clock need a redraw a few times a second
+  defp ensure_ticking(%{assigns: %{status: status, ticking?: false}} = socket)
+       when status in [:countdown, :racing] do
+    if connected?(socket) do
+      Process.send_after(self(), :tick, @tick_ms)
+      assign(socket, :ticking?, true)
+    else
+      socket
+    end
+  end
+
+  defp ensure_ticking(socket), do: socket
+
+  # -- events -----------------------------------------------------------------
+
+  @impl true
+  def handle_event("set_word_count", %{"count" => count}, socket) do
+    case Integer.parse(count) do
+      {count, ""} -> Room.set_word_count(socket.assigns.code, count)
+      _ -> :error
+    end
+
+    {:noreply, socket}
+  end
+
+  def handle_event(event, _params, socket) when event in ["start_race", "play_again"] do
+    case Room.start_round(socket.assigns.code) do
+      {:ok, snapshot} -> {:noreply, apply_snapshot(socket, snapshot)}
+      {:error, _reason} -> {:noreply, put_flash(socket, :error, "Couldn't start the race.")}
+    end
+  end
+
+  # The type box sends its value as it changes. A value ending in a space
+  # submits the word (Progress moves on either way and counts a wrong word
+  # as an error).
+  def handle_event("type", %{"value" => value}, %{assigns: %{status: :racing}} = socket)
+      when is_binary(value) do
+    %{progress: before, code: code, player: player} = socket.assigns
+    progress = Progress.input(before, value)
+    socket = assign(socket, progress: progress, input: progress.input)
+
+    socket =
+      cond do
+        Progress.finished?(progress) and not Progress.finished?(before) ->
+          stats = Progress.stats(progress)
+
+          case Room.finish(code, player.id, %{
+                 wpm: stats.wpm,
+                 play_ms: stats.play_ms,
+                 characters_typed: stats.characters_typed
+               }) do
+            {:ok, snapshot} -> apply_snapshot(socket, snapshot)
+            _ -> socket
+          end
+
+        progress.word_index != before.word_index ->
+          Room.report_progress(code, player.id, percent_done(progress), my_wpm(socket))
+          socket
+
+        true ->
           socket
       end
 
-    {:noreply,
-     if(socket.assigns.status in [:countdown, :racing], do: schedule_tick(socket), else: socket)}
+    {:noreply, refresh(socket)}
   end
 
-  defp schedule_tick(socket) do
-    if connected?(socket), do: Process.send_after(self(), :tick, @tick_ms)
-    socket
-  end
+  def handle_event("type", _params, socket), do: {:noreply, socket}
 
-  defp finish_race(socket) do
-    results =
-      socket.assigns.lanes
-      |> Enum.sort_by(& &1.ranking)
+  # -- what's on screen -------------------------------------------------------
 
-    assign(socket, status: :finished, results: results)
-  end
-
-  # Works out everyone's place in the race at this moment
+  # Works out the lanes (countdown/race) or the results (finished)
   defp refresh(%{assigns: %{status: status}} = socket) when status in [:countdown, :racing] do
-    %{words: words, started_at: started_at, idx: idx, me: me} = socket.assigns
-    total_chars = Words.character_count(words)
+    %{snapshot: snapshot, words: words, started_at: started_at, me: me} = socket.assigns
+    progress = socket.assigns.progress
     elapsed = max(now() - started_at, 0)
 
     my_ms =
-      if socket.assigns.finished_at, do: socket.assigns.finished_at - started_at, else: elapsed
-
-    me_lane =
-      Map.merge(me, %{
-        idx: idx,
-        wpm: wpm(Words.character_count(Enum.take(words, idx)), my_ms),
-        accuracy: "#{accuracy(socket.assigns)}%",
-        time: clock(my_ms),
-        finish_ms: socket.assigns.finished_at && my_ms
-      })
-
-    bot_lanes =
-      for bot <- @bots do
-        finish_ms = div(total_chars * 60_000, bot.target_wpm * 5)
-        frac = min(elapsed / finish_ms, 1.0)
-
-        Map.merge(bot, %{
-          idx: floor(frac * length(words)),
-          wpm: if(elapsed > 0, do: bot.target_wpm, else: 0),
-          time: clock(finish_ms),
-          finish_ms: if(frac >= 1.0, do: finish_ms)
-        })
-      end
-
-    lanes = [me_lane | bot_lanes]
-
-    order =
-      lanes
-      |> Enum.filter(& &1.finish_ms)
-      |> Enum.sort_by(& &1.finish_ms)
-      |> Enum.map(& &1.id)
+      if progress && progress.finished_at, do: progress.finished_at - started_at, else: elapsed
 
     lanes =
-      Enum.map(lanes, fn lane ->
-        rank = Enum.find_index(order, &(&1 == lane.id))
-        Map.put(lane, :ranking, rank && rank + 1)
-      end)
+      for p <- snapshot.players do
+        mine? = p.id == me.id
+
+        %{
+          id: p.id,
+          name: p.name,
+          color: color(snapshot, p.id, me.id),
+          idx: if(mine?, do: progress.word_index, else: words_done(p.progress, words)),
+          wpm: if(mine?, do: my_wpm(socket), else: round(p.wpm)),
+          accuracy: if(mine?, do: "#{accuracy(progress)}%"),
+          ranking: p.rank
+        }
+      end
+
+    # You first, then everyone else in join order
+    {mine, others} = Enum.split_with(lanes, &(&1.id == me.id))
 
     assign(socket,
-      lanes: lanes,
-      my_lane: hd(lanes),
+      lanes: mine ++ others,
+      my_lane: List.first(mine) || %{wpm: 0, accuracy: "100%", ranking: nil, idx: 0},
       countdown: max(ceil((started_at - now()) / 1000), 0),
-      clock: clock(min(elapsed, my_ms))
+      clock: clock(my_ms)
     )
+  end
+
+  defp refresh(%{assigns: %{status: :finished}} = socket) do
+    %{snapshot: snapshot, me: me, progress: progress} = socket.assigns
+    stats = progress && Progress.stats(progress)
+
+    rows =
+      for p <- snapshot.players do
+        mine? = p.id == me.id
+
+        %{
+          id: p.id,
+          name: p.name,
+          color: color(snapshot, p.id, me.id),
+          ranking: p.rank,
+          wpm: p.rank && round(p.wpm),
+          # Only your own accuracy and time are known here
+          accuracy: if(mine? and stats, do: "#{round(stats.accuracy)}%"),
+          time:
+            cond do
+              is_nil(p.rank) -> nil
+              mine? and stats -> clock(stats.play_ms)
+              true -> "—"
+            end
+        }
+      end
+
+    {ranked, dnf} = Enum.split_with(rows, & &1.ranking)
+    assign(socket, results: Enum.sort_by(ranked, & &1.ranking), dnf: dnf)
   end
 
   defp refresh(socket), do: socket
 
-  defp wpm(_chars, ms) when ms <= 0, do: 0
-  defp wpm(chars, ms), do: round(chars / 5 / (ms / 60_000))
+  defp words_done(percent, words), do: min(floor(percent * length(words) / 100), length(words))
 
-  defp accuracy(%{typed: 0}), do: 100
+  defp percent_done(%Progress{words: words, word_index: index}),
+    do: round(index * 100 / length(words))
 
-  defp accuracy(%{typed: typed, errors: errors}),
+  defp my_wpm(%{assigns: %{progress: nil}}), do: 0
+
+  defp my_wpm(%{assigns: %{progress: progress, started_at: started_at}}) do
+    done = progress.words |> Enum.take(progress.word_index) |> Words.character_count()
+    ms = (progress.finished_at || now()) - started_at
+    if ms <= 0, do: 0, else: round(done / 5 / (ms / 60_000))
+  end
+
+  defp accuracy(%Progress{characters_typed: 0}), do: 100
+
+  defp accuracy(%Progress{characters_typed: typed, errors: errors}),
     do: max(0, round((typed - errors) / typed * 100))
 
   defp clock(ms) do
@@ -353,11 +292,6 @@ defmodule TpRacerWeb.RoomLive do
   end
 
   defp now, do: System.system_time(:millisecond)
-
-  # The demo lanes and DOM ids still key "you" as "me".
-  # TODO(backend): use `player.id` once the room server supplies the players.
-  defp me(%Player{} = player),
-    do: %{id: "me", name: player.name, color: "#8FE9E1", guest?: Player.guest?(player)}
 
   # -- render ---------------------------------------------------------------
 
@@ -563,25 +497,23 @@ defmodule TpRacerWeb.RoomLive do
             class="cham box-border h-16 flex-1 border-4 border-mint bg-ink px-5 font-term text-4xl text-[#FFF6E6]"
           />
           <script :type={Phoenix.LiveView.ColocatedHook} name=".TypeBox">
-            // Sends the box to the server as you type. A space submits the word:
-            // the box clears if it was right and keeps the word if it wasn't.
+            // Sends the box to the server as you type. A space submits the word
+            // and the box clears straight away for the next one (the server
+            // moves on either way), so fast typing isn't held up by the reply.
             export default {
               mounted() {
                 this.el.focus()
                 this.el.addEventListener("input", () => {
                   const value = this.el.value
-                  if (value.endsWith(" ")) {
-                    const word = value.trim()
-                    if (word === "") { this.el.value = ""; return }
-                    this.pushEvent("submit_word", {value: word}, (reply) => {
-                      this.el.value = reply.ok ? "" : word
-                      this.pushEvent("type", {value: this.el.value})
-                    })
-                  } else {
-                    this.pushEvent("type", {value}, (reply) => {
-                      if (reply.clear) this.el.value = ""
-                    })
-                  }
+                  // A space on an empty box would skip a word, so ignore it
+                  if (value !== "" && value.trim() === "") { this.el.value = ""; return }
+                  const space = value.indexOf(" ")
+                  if (space === -1) { this.pushEvent("type", {value}); return }
+                  const word = value.slice(0, space)
+                  const rest = value.slice(space + 1).trimStart()
+                  this.el.value = rest
+                  if (word !== "") this.pushEvent("type", {value: word + " "})
+                  if (rest !== "") this.pushEvent("type", {value: rest})
                 })
               }
             }
@@ -602,10 +534,9 @@ defmodule TpRacerWeb.RoomLive do
   defp results(assigns) do
     finishers = Enum.filter(assigns.results, & &1.ranking)
     last_rank = if length(finishers) > 1, do: finishers |> Enum.map(& &1.ranking) |> Enum.max()
-    mine = Enum.find(assigns.results, &(&1.id == assigns.me.id))
-
-    assigns =
-      assign(assigns, last_rank: last_rank, mine: mine, rows: assigns.results ++ assigns.dnf)
+    rows = assigns.results ++ assigns.dnf
+    mine = Enum.find(rows, &(&1.id == assigns.me.id))
+    assigns = assign(assigns, last_rank: last_rank, mine: mine, rows: rows)
 
     ~H"""
     <div class="flex flex-1 flex-wrap gap-6">
