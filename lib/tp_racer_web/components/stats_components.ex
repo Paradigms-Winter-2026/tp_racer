@@ -39,7 +39,11 @@ defmodule TpRacerWeb.StatsComponents do
   attr :wpm, :float, default: nil
   attr :raw, :float, default: nil
   attr :accuracy, :float, default: nil
-  attr :dt, :any, required: true
+
+  attr :dt, :map,
+    default: nil,
+    doc: "`%{date: ..., time: ...}`, or `nil` if the race never started"
+
   attr :index, :integer, required: true
 
   def game_info(assigns) do
@@ -49,8 +53,9 @@ defmodule TpRacerWeb.StatsComponents do
       <td class="text-lg">{format_stat(@raw)}</td>
       <td class="text-lg">{format_stat(@accuracy, "%")}</td>
       <td class="text-md flex flex-col my-2">
-        <p class="text-lg">{@dt.date}</p>
-        <p class="text-sm">{@dt.time}</p>
+        <p :if={@dt} class="text-lg">{@dt.date}</p>
+        <p :if={@dt} class="text-sm">{@dt.time}</p>
+        <p :if={!@dt} class="text-lg">-</p>
       </td>
     </tr>
     """

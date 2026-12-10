@@ -27,6 +27,15 @@ defmodule TpRacer.Accounts do
   end
 
   @doc """
+  Gets a user by username, ignoring case.
+
+  Raises `Ecto.NoResultsError` if there is no such user.
+  """
+  def get_user_by_username!(username) when is_binary(username) do
+    Repo.get_by!(User, username: username)
+  end
+
+  @doc """
   Gets a user by email and password.
 
   ## Examples
