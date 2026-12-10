@@ -128,7 +128,7 @@ defmodule TpRacer.Games.RoomRoundTest do
     :exit, _ -> :stopped
   end
 
-  defp stats(play_ms), do: %{wpm: 60, play_ms: play_ms, characters_typed: 100}
+  defp stats(play_ms), do: %{wpm: 60, play_ms: play_ms, characters_typed: 100, errors: 0}
 
   defp spawn_player, do: spawn(fn -> Process.sleep(:infinity) end)
 

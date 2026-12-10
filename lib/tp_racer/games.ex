@@ -53,7 +53,8 @@ defmodule TpRacer.Games do
         character_count: g.character_count,
         play_ms: gp.play_ms,
         ranking: gp.ranking,
-        characters_typed: gp.characters_typed
+        characters_typed: gp.characters_typed,
+        errors: gp.errors
       }
     )
     |> filter_completed(filter)
@@ -67,20 +68,24 @@ defmodule TpRacer.Games do
 
   defp put_derived_stats(%{play_ms: nil} = row) do
     row
-    |> Map.drop([:character_count, :characters_typed])
+    |> Map.drop([:character_count, :characters_typed, :errors])
     |> Map.merge(%{completed: false, wpm: nil, raw_wpm: nil, accuracy: nil})
   end
 
   defp put_derived_stats(row) do
     minutes = row.play_ms / 60_000
+    # A wrong word still advances (see `Progress.submit_word/2`), so
+    # characters_typed can be less than character_count: base wpm/accuracy
+    # on what was actually typed correctly, not on the target text's length.
+    correct = max(row.characters_typed - row.errors, 0)
 
     row
-    |> Map.drop([:character_count, :characters_typed])
+    |> Map.drop([:character_count, :characters_typed, :errors])
     |> Map.merge(%{
       completed: true,
-      wpm: row.character_count / 5 / minutes,
+      wpm: correct / 5 / minutes,
       raw_wpm: row.characters_typed / 5 / minutes,
-      accuracy: row.character_count * 100 / row.characters_typed
+      accuracy: correct * 100 / max(row.characters_typed, 1)
     })
   end
 
@@ -301,7 +306,8 @@ defmodule TpRacer.Games do
       user_id: row.user_id,
       play_ms: row.play_ms,
       ranking: row.ranking,
-      characters_typed: row.characters_typed
+      characters_typed: row.characters_typed,
+      errors: row.errors
     }
   end
 

@@ -131,9 +131,14 @@ defmodule TpRacerWeb.RoomLiveTest do
     words = Room.snapshot(code).words
     chars = TpRacer.Games.Words.character_count(words)
 
-    # bread finishes first: 65s, with a few extra keystrokes (so not 100%)
+    # bread finishes first: 65s, with a few wrong keystrokes (so not 100%)
     {:ok, _} =
-      Room.finish(code, other.id, %{wpm: 40.0, play_ms: 65_000, characters_typed: chars + 5})
+      Room.finish(code, other.id, %{
+        wpm: 40.0,
+        play_ms: 65_000,
+        characters_typed: chars + 5,
+        errors: 5
+      })
 
     for {word, i} <- Enum.with_index(words) do
       value = if i == length(words) - 1, do: word, else: word <> " "

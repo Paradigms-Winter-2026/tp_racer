@@ -7,9 +7,12 @@ defmodule TpRacer.Games.Leaderboard do
     * A game_players row only counts once the player finished (`play_ms` is not
       null). Unfinished rows behave as if they don't exist.
     * Average WPM is net WPM pooled over all of the player's finished games:
-      total words / total minutes, where a word is 5 characters.
-    * Average accuracy is pooled the same way: total game characters / total
-      characters typed (as a percentage).
+      total correct characters typed / total minutes / 5, where a word is 5
+      characters. "Correct" excludes `errors` (wrong keystrokes among
+      `characters_typed`; a wrong word still advances instead of trapping the
+      player, so `characters_typed` alone can't tell correct from wrong).
+    * Average accuracy is pooled the same way: total correct characters typed
+      / total characters typed (as a percentage).
     * A win is a finished game with `ranking = 1` in which at least 2 players
       finished. Single-finisher games still count for WPM and accuracy.
   """
@@ -52,7 +55,6 @@ defmodule TpRacer.Games.Leaderboard do
 
   defp stats_query do
     from gp in GamePlayer,
-      join: g in assoc(gp, :game),
       join: u in assoc(gp, :user),
       left_join: m in subquery(multiplayer_games_query()),
       on: m.game_id == gp.game_id,
@@ -60,12 +62,13 @@ defmodule TpRacer.Games.Leaderboard do
       group_by: [u.id, u.username],
       select: %{
         username: u.username,
-        # (chars / 5) words / (ms / 60000) minutes == chars * 12000 / ms
+        # (correct chars / 5) words / (ms / 60000) minutes == correct * 12000 / ms
         avg_wpm:
           type(
             fragment(
-              "COALESCE(SUM(?) * 12000.0 / NULLIF(SUM(?), 0), 0)",
-              g.character_count,
+              "COALESCE(SUM(? - ?) * 12000.0 / NULLIF(SUM(?), 0), 0)",
+              gp.characters_typed,
+              gp.errors,
               gp.play_ms
             ),
             :float
@@ -73,8 +76,9 @@ defmodule TpRacer.Games.Leaderboard do
         avg_accuracy:
           type(
             fragment(
-              "COALESCE(SUM(?) * 100.0 / NULLIF(SUM(?), 0), 0)",
-              g.character_count,
+              "COALESCE(SUM(? - ?) * 100.0 / NULLIF(SUM(?), 0), 0)",
+              gp.characters_typed,
+              gp.errors,
               gp.characters_typed
             ),
             :float

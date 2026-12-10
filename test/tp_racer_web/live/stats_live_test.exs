@@ -13,10 +13,12 @@ defmodule TpRacerWeb.StatsLiveTest do
   end
 
   test "shows the user's totals and games", %{conn: conn, user: user, scope: scope} do
-    # 150 characters in 30 s is 60 WPM; 160 typed is 64 raw and 93.8% accuracy
+    # 150 correct characters in 30 s is 60 WPM; 160 typed (10 wrong) is
+    # 64 raw WPM and 93.8% accuracy
     finished_game_fixture(scope, %{character_count: 150}, %{
       play_ms: 30_000,
-      characters_typed: 160
+      characters_typed: 160,
+      errors: 10
     })
 
     {:ok, _lv, html} = live(conn, ~p"/stats/#{user.username}")
@@ -38,7 +40,8 @@ defmodule TpRacerWeb.StatsLiveTest do
   test "filters completed and incomplete games", %{conn: conn, user: user, scope: scope} do
     finished_game_fixture(scope, %{character_count: 150}, %{
       play_ms: 30_000,
-      characters_typed: 160
+      characters_typed: 160,
+      errors: 10
     })
 
     started_game_fixture(scope)

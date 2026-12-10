@@ -21,17 +21,17 @@ defmodule TpRacerWeb.LeaderboardLiveTest do
 
       game_with_players_fixture([
         {fast, %{play_ms: 50_000, characters_typed: 250, ranking: 1}},
-        {accurate, %{play_ms: 70_000, characters_typed: 260, ranking: 2}}
+        {accurate, %{play_ms: 70_000, characters_typed: 260, errors: 10, ranking: 2}}
       ])
 
       game_with_players_fixture([
         {fast, %{play_ms: 50_000, characters_typed: 250, ranking: 2}},
-        {accurate, %{play_ms: 50_000, characters_typed: 260, ranking: 1}}
+        {accurate, %{play_ms: 50_000, characters_typed: 260, errors: 10, ranking: 1}}
       ])
 
       game_with_players_fixture([
         {fast, %{play_ms: 50_000, characters_typed: 250, ranking: 2}},
-        {accurate, %{play_ms: 60_000, characters_typed: 260, ranking: 1}}
+        {accurate, %{play_ms: 60_000, characters_typed: 260, errors: 10, ranking: 1}}
       ])
 
       :ok
