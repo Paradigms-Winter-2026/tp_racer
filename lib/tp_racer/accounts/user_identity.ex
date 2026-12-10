@@ -15,6 +15,11 @@ defmodule TpRacer.Accounts.UserIdentity do
     identity
     |> cast(attrs, [:provider, :provider_uid, :provider_email])
     |> validate_required([:provider, :provider_uid])
-    |> unique_constraint([:provider, :provider_uid])
+    |> unique_constraint([:provider, :provider_uid],
+      message: "is already linked to another account"
+    )
+    |> unique_constraint([:user_id, :provider],
+      message: "already has an account linked for this provider"
+    )
   end
 end

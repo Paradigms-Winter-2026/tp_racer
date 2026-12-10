@@ -49,10 +49,12 @@ defmodule TpRacer.Games.Progress do
       when finished_at != nil,
       do: progress
 
-  # Ignore input during the countdown so nobody gets a head start
-  def input(%__MODULE__{started_at: started_at} = progress, _value, now)
+  # Keep the text during the countdown so nobody gets a head start, but
+  # don't credit it: store it as-is so the first real `type/2` call after
+  # start sees it as the existing prefix instead of brand new keystrokes.
+  def input(%__MODULE__{started_at: started_at} = progress, value, now)
       when now < started_at,
-      do: progress
+      do: %{progress | input: value}
 
   def input(%__MODULE__{} = progress, value, now) do
     if String.ends_with?(value, " ") do
@@ -108,21 +110,20 @@ defmodule TpRacer.Games.Progress do
   end
 
   defp submit_word(progress, now) do
-    cond do
-      progress.input != current_word(progress) ->
+    # The space itself is a keystroke: credit it, and as an error if the
+    # word was wrong. Either way move on to the next word (or finish) so a
+    # wrong word never traps the player - matches monkeytype.
+    progress =
+      if progress.input == current_word(progress) do
+        %{progress | characters_typed: progress.characters_typed + 1}
+      else
         %{progress | characters_typed: progress.characters_typed + 1, errors: progress.errors + 1}
+      end
 
-      # No trailing space after the last word, so it is not counted
-      last_word?(progress) ->
-        finish(progress, now)
-
-      true ->
-        %{
-          progress
-          | word_index: progress.word_index + 1,
-            input: "",
-            characters_typed: progress.characters_typed + 1
-        }
+    if last_word?(progress) do
+      finish(progress, now)
+    else
+      %{progress | word_index: progress.word_index + 1, input: ""}
     end
   end
 
@@ -154,7 +155,7 @@ defmodule TpRacer.Games.Progress.Test do
   alias TpRacer.Games.Progress
 
   def run do
-    # typo then space, should stay on "hi"
+    # typo then space, should move on to "there" (not get trapped) with errors recorded
     p = ["hi", "there"] |> Progress.new(0) |> Progress.input("hx", 0) |> Progress.input("hx ", 0)
     IO.inspect({p.word_index, p.errors}, label: "typo")
 

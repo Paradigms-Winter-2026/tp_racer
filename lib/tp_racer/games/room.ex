@@ -124,11 +124,9 @@ defmodule TpRacer.Games.Room do
   defp topic(code), do: "room:" <> code
 
   defp call(code, message) do
-    if exists?(code) do
-      GenServer.call(via(code), message)
-    else
-      {:error, :not_found}
-    end
+    GenServer.call(via(code), message)
+  catch
+    :exit, _ -> {:error, :not_found}
   end
 
   defp cast(code, message), do: GenServer.cast(via(code), message)
@@ -204,7 +202,10 @@ defmodule TpRacer.Games.Room do
           characters_typed: nil
         }
 
-        state = %{state | players: Map.put(state.players, player.id, entry)}
+        state =
+          %{state | players: Map.put(state.players, player.id, entry)}
+          |> promote_host()
+
         Logger.info("#{player.name} joined room #{state.code}")
         broadcast_update(state)
         {:reply, {:ok, to_snapshot(state)}, state}
@@ -353,7 +354,12 @@ defmodule TpRacer.Games.Room do
 
   @impl true
   def handle_info(:close_if_empty, state) do
-    continue_or_stop(state)
+    if map_size(state.players) == 0 do
+      Logger.info("room #{state.code} stopped")
+      {:stop, :normal, state}
+    else
+      {:noreply, state}
+    end
   end
 
   # changes state to :racing and starts the typing phase
@@ -466,12 +472,11 @@ defmodule TpRacer.Games.Room do
 
   defp continue_or_stop(state) do
     if map_size(state.players) == 0 do
-      Logger.info("room #{state.code} stopped")
-      {:stop, :normal, state}
-    else
-      broadcast_update(state)
-      {:noreply, state}
+      Process.send_after(self(), :close_if_empty, @empty_timeout_ms)
     end
+
+    broadcast_update(state)
+    {:noreply, state}
   end
 
   defp promote_host(state) do

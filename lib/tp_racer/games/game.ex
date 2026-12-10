@@ -3,7 +3,11 @@ defmodule TpRacer.Games.Game do
   import Ecto.Changeset
 
   schema "games" do
-    field :start_time, :utc_datetime
+    # When the race starts. Players' play_ms is measured from here.
+    # `nil` while the game is waiting to start, so lobby time is not counted.
+    # Set by `Games.start_game/2` on the app server (not the database) so that
+    # it comes from the same clock as the finish time in `Games.finish_game/3`.
+    field :start_time, :utc_datetime_usec
 
     # The game customization option: how many words to get from the word bank
     # For UI only (sorting/grouping games), not for calculating WPM.
@@ -15,13 +19,10 @@ defmodule TpRacer.Games.Game do
     has_many :game_players, TpRacer.Games.GamePlayer
   end
 
-  @doc """
-  Validates a new game. `start_time` is optional; the database fills in
-  the current time when it's missing.
-  """
+  @doc false
   def changeset(game, attrs) do
     game
-    |> cast(attrs, [:start_time, :word_count, :character_count])
+    |> cast(attrs, [:word_count, :character_count])
     |> validate_required([:word_count, :character_count])
     |> validate_number(:word_count, greater_than: 0)
     |> validate_number(:character_count, greater_than: 0)

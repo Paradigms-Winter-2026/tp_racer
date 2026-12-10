@@ -47,7 +47,7 @@ defmodule TpRacerWeb.UserLive.RegistrationTest do
         |> follow_redirect(conn, ~p"/users/log-in")
 
       assert html =~
-               ~r/An email was sent to .*, please access it to confirm your account/
+               ~r/Check .* for a link to set your password/
     end
 
     test "renders errors for duplicated email", %{conn: conn} do

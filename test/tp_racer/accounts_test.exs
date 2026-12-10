@@ -307,60 +307,6 @@ defmodule TpRacer.AccountsTest do
     end
   end
 
-  describe "get_user_by_magic_link_token/1" do
-    setup do
-      user = user_fixture()
-      {encoded_token, _hashed_token} = generate_user_magic_link_token(user)
-      %{user: user, token: encoded_token}
-    end
-
-    test "returns user by token", %{user: user, token: token} do
-      assert session_user = Accounts.get_user_by_magic_link_token(token)
-      assert session_user.id == user.id
-    end
-
-    test "does not return user for invalid token" do
-      refute Accounts.get_user_by_magic_link_token("oops")
-    end
-
-    test "does not return user for expired token", %{token: token} do
-      {1, nil} = Repo.update_all(UserToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
-      refute Accounts.get_user_by_magic_link_token(token)
-    end
-  end
-
-  describe "login_user_by_magic_link/1" do
-    test "confirms user and expires tokens" do
-      user = unconfirmed_user_fixture()
-      refute user.confirmed_at
-      {encoded_token, hashed_token} = generate_user_magic_link_token(user)
-
-      assert {:ok, {user, [%{token: ^hashed_token}]}} =
-               Accounts.login_user_by_magic_link(encoded_token)
-
-      assert user.confirmed_at
-    end
-
-    test "returns user and (deleted) token for confirmed user" do
-      user = user_fixture()
-      assert user.confirmed_at
-      {encoded_token, _hashed_token} = generate_user_magic_link_token(user)
-      assert {:ok, {^user, []}} = Accounts.login_user_by_magic_link(encoded_token)
-      # one time use only
-      assert {:error, :not_found} = Accounts.login_user_by_magic_link(encoded_token)
-    end
-
-    test "raises when unconfirmed user has password set" do
-      user = unconfirmed_user_fixture()
-      {1, nil} = Repo.update_all(User, set: [hashed_password: "hashed"])
-      {encoded_token, _hashed_token} = generate_user_magic_link_token(user)
-
-      assert_raise RuntimeError, ~r/magic link log in is not allowed/, fn ->
-        Accounts.login_user_by_magic_link(encoded_token)
-      end
-    end
-  end
-
   describe "delete_user_session_token/1" do
     test "deletes the token" do
       user = user_fixture()
@@ -370,22 +316,59 @@ defmodule TpRacer.AccountsTest do
     end
   end
 
-  describe "deliver_login_instructions/2" do
-    setup do
-      %{user: unconfirmed_user_fixture()}
+  describe "find_or_create_oauth_user/1" do
+    defp oauth(attrs) do
+      Map.merge(%{provider: :github, uid: "#{System.unique_integer([:positive])}"}, attrs)
     end
 
-    test "sends token through notification", %{user: user} do
-      token =
-        extract_user_token(fn url ->
-          Accounts.deliver_login_instructions(user, url)
-        end)
+    test "uses the nickname as the new user's username" do
+      {:ok, user} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: "jane-doe"})
+        )
 
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert user_token = Repo.get_by(UserToken, token: :crypto.hash(:sha256, token))
-      assert user_token.user_id == user.id
-      assert user_token.sent_to == user.email
-      assert user_token.context == "login"
+      assert user.username == "jane_doe"
+      assert user.confirmed_at
+    end
+
+    test "falls back to the email when there is no nickname" do
+      {:ok, user} = Accounts.find_or_create_oauth_user(oauth(%{email: "jane.doe@example.com"}))
+
+      assert user.username == "jane_doe"
+    end
+
+    test "adds a suffix when the username is taken, ignoring case" do
+      user_fixture(username: "jane_doe")
+
+      {:ok, user} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: "Jane_Doe"})
+        )
+
+      assert user.username =~ ~r/^Jane_Doe_\d+$/
+    end
+
+    test "makes long and short names fit the length limits" do
+      {:ok, long} =
+        Accounts.find_or_create_oauth_user(
+          oauth(%{email: unique_user_email(), nickname: String.duplicate("a", 39)})
+        )
+
+      {:ok, short} =
+        Accounts.find_or_create_oauth_user(oauth(%{email: unique_user_email(), nickname: "ab"}))
+
+      assert String.length(long.username) == 20
+      assert short.username == "ab_"
+    end
+
+    test "returns the existing user for a known email without changing the username" do
+      user = user_fixture()
+
+      assert {:ok, %User{id: id, username: username}} =
+               Accounts.find_or_create_oauth_user(oauth(%{email: user.email, nickname: "other"}))
+
+      assert id == user.id
+      assert username == user.username
     end
   end
 
