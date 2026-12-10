@@ -17,12 +17,6 @@ defmodule TpRacerWeb.Router do
     plug :accepts, ["json"]
   end
 
-  scope "/", TpRacerWeb do
-    pipe_through :browser
-
-    get "/", PageController, :home
-  end
-
   # Other scopes may use custom stacks.
   # scope "/api", TpRacerWeb do
   #   pipe_through :api
@@ -70,7 +64,8 @@ defmodule TpRacerWeb.Router do
       live "/users/resend-confirmation", UserLive.ResendConfirmation, :new
       live "/leaderboard", LeaderboardLive
       live "/stats/:username", StatsLive
-      # Guests can play too, so this doesn't require a login
+      # Guests can play too, so these don't require a login
+      live "/", HomeLive
       live "/rooms/:code", RoomLive
     end
 
