@@ -4,33 +4,14 @@ defmodule TpRacerWeb.UserLive.Login do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm space-y-4">
-        <div class="text-center">
-          <.header>
-            <p>Log in</p>
-            <:subtitle>
-              <%= if @current_scope do %>
-                You need to reauthenticate to perform sensitive actions on your account.
-              <% else %>
-                Don't have an account? <.link
-                  navigate={~p"/users/register"}
-                  class="font-semibold text-brand hover:underline"
-                  phx-no-format
-                >Sign up</.link> for an account now.
-              <% end %>
-            </:subtitle>
-          </.header>
-        </div>
+    <Layouts.app flash={@flash} current_scope={@current_scope} active={:log_in}>
+      <.auth_shell title="LOG IN">
+        <:subtitle :if={@current_scope}>
+          You need to reauthenticate to perform sensitive actions on your account.
+        </:subtitle>
 
-        <div :if={local_mail_adapter?()} class="alert alert-info">
-          <.icon name="hero-information-circle" class="size-6 shrink-0" />
-          <div>
-            <p>You are running the local mail adapter.</p>
-            <p>
-              To see sent emails, visit <.link href="/dev/mailbox" class="underline">the mailbox page</.link>.
-            </p>
-          </div>
+        <div :if={local_mail_adapter?()} class="cham-s bg-night px-4 py-3 text-xl leading-tight">
+          You are running the local mail adapter. To see sent emails, visit <.link href="/dev/mailbox">the mailbox page</.link>.
         </div>
 
         <.form
@@ -40,6 +21,7 @@ defmodule TpRacerWeb.UserLive.Login do
           action={~p"/users/log-in"}
           phx-submit="submit_password"
           phx-trigger-action={@trigger_submit}
+          class="flex flex-col gap-3.5"
         >
           <.input
             readonly={!!@current_scope}
@@ -57,33 +39,30 @@ defmodule TpRacerWeb.UserLive.Login do
             autocomplete="current-password"
             spellcheck="false"
           />
-          <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-            Log in and stay logged in <span aria-hidden="true">→</span>
+          <.button name={@form[:remember_me].name} value="true" class="uppercase">
+            ▸ Log in and stay logged in
           </.button>
-          <.button class="btn btn-primary btn-soft w-full mt-2">
+          <.button variant="secondary" class="text-xs uppercase">
             Log in only this time
           </.button>
         </.form>
 
-        <p :if={!@current_scope} class="text-center text-sm">
-          Didn't get a confirmation email?
-          <.link
-            navigate={~p"/users/resend-confirmation"}
-            class="font-semibold text-brand hover:underline"
-          >
-            Resend it
-          </.link>
-        </p>
+        <.or_divider>OR CONTINUE WITH</.or_divider>
+        <div class="flex gap-3">
+          <.button href={~p"/auth/github"} variant="lilac" class="flex-1 text-xs">GITHUB</.button>
+          <.button href={~p"/auth/google"} variant="blush" class="flex-1 text-xs">GOOGLE</.button>
+        </div>
 
-        <div class="divider">or</div>
-
-        <.link href={~p"/auth/github"} class="btn btn-primary w-full">
-          Log in with GitHub
-        </.link>
-        <.link href={~p"/auth/google"} class="btn btn-primary w-full">
-          Log in with Google
-        </.link>
-      </div>
+        <.form_footer :if={!@current_scope}>
+          <span>
+            Don't have an account? <.link navigate={~p"/users/register"}>Sign up</.link>
+          </span>
+          <span>
+            Didn't get a confirmation email?
+            <.link navigate={~p"/users/resend-confirmation"} class="text-mute">Resend it</.link>
+          </span>
+        </.form_footer>
+      </.auth_shell>
     </Layouts.app>
     """
   end
@@ -96,7 +75,7 @@ defmodule TpRacerWeb.UserLive.Login do
 
     form = to_form(%{"email" => email}, as: "user")
 
-    {:ok, assign(socket, form: form, trigger_submit: false)}
+    {:ok, assign(socket, form: form, trigger_submit: false, page_title: "Log in")}
   end
 
   @impl true

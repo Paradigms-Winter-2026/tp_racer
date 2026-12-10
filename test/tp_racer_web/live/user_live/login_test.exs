@@ -56,7 +56,7 @@ defmodule TpRacerWeb.UserLive.LoginTest do
         |> render_click()
         |> follow_redirect(conn, ~p"/users/register")
 
-      assert login_html =~ "Register"
+      assert login_html =~ "SIGN UP"
     end
   end
 

@@ -7,22 +7,15 @@ defmodule TpRacerWeb.UserLive.Registration do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Register for an account
-            <:subtitle>
-              Already registered?
-              <.link navigate={~p"/users/log-in"} class="font-semibold text-brand hover:underline">
-                Log in
-              </.link>
-              to your account now.
-            </:subtitle>
-          </.header>
-        </div>
-
-        <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
+    <Layouts.app flash={@flash} current_scope={@current_scope} active={:sign_up}>
+      <.auth_shell title="SIGN UP">
+        <.form
+          for={@form}
+          id="registration_form"
+          phx-submit="save"
+          phx-change="validate"
+          class="flex flex-col gap-3.5"
+        >
           <.input
             field={@form[:email]}
             type="email"
@@ -36,7 +29,7 @@ defmodule TpRacerWeb.UserLive.Registration do
           <.input
             field={@form[:username]}
             type="text"
-            label="Username"
+            label="Username · 3–20 chars"
             autocomplete="username"
             spellcheck="false"
             minlength="3"
@@ -44,26 +37,25 @@ defmodule TpRacerWeb.UserLive.Registration do
             required
           />
 
-          <p class="text-sm opacity-70 mb-4">
+          <p class="m-0 text-[22px] leading-tight text-mute">
             We’ll email you a link to set your password.
           </p>
 
-          <.button phx-disable-with="Sending link..." class="btn btn-primary w-full">
-            Email me a setup link
+          <.button phx-disable-with="Sending link..." class="uppercase">
+            ▸ Email me a setup link
           </.button>
         </.form>
 
-        <div class="divider">or</div>
-
-        <div class="space-y-4">
-          <.link href={~p"/auth/github"} class="btn btn-primary w-full">
-            Sign up with GitHub
-          </.link>
-          <.link href={~p"/auth/google"} class="btn btn-primary w-full">
-            Sign up with Google
-          </.link>
+        <.or_divider>OR SIGN UP WITH</.or_divider>
+        <div class="flex gap-3">
+          <.button href={~p"/auth/github"} variant="lilac" class="flex-1 text-xs">GITHUB</.button>
+          <.button href={~p"/auth/google"} variant="blush" class="flex-1 text-xs">GOOGLE</.button>
         </div>
-      </div>
+
+        <.form_footer>
+          <span>Already registered? <.link navigate={~p"/users/log-in"}>Log in</.link></span>
+        </.form_footer>
+      </.auth_shell>
     </Layouts.app>
     """
   end
@@ -77,7 +69,8 @@ defmodule TpRacerWeb.UserLive.Registration do
   def mount(_params, _session, socket) do
     changeset = Accounts.change_user_registration(%User{}, %{}, validate_unique: false)
 
-    {:ok, assign_form(socket, changeset), temporary_assigns: [form: nil]}
+    {:ok, socket |> assign(:page_title, "Sign up") |> assign_form(changeset),
+     temporary_assigns: [form: nil]}
   end
 
   @impl true

@@ -7,15 +7,14 @@ defmodule TpRacerWeb.UserLive.Confirmation do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Confirm your account
-            <:subtitle>Set a password to finish creating your account.</:subtitle>
-          </.header>
-        </div>
-
-        <.form for={@form} id="confirmation_form" phx-submit="confirm" phx-change="validate">
+      <.auth_shell title="CONFIRM YOUR ACCOUNT">
+        <.form
+          for={@form}
+          id="confirmation_form"
+          phx-submit="confirm"
+          phx-change="validate"
+          class="flex flex-col gap-3.5"
+        >
           <.input
             field={@form[:password]}
             type="password"
@@ -33,11 +32,11 @@ defmodule TpRacerWeb.UserLive.Confirmation do
             required
           />
 
-          <.button phx-disable-with="Confirming..." class="btn btn-primary w-full">
-            Set password and confirm
+          <.button phx-disable-with="Confirming..." class="uppercase">
+            ▸ Set password and confirm
           </.button>
         </.form>
-      </div>
+      </.auth_shell>
     </Layouts.app>
     """
   end
