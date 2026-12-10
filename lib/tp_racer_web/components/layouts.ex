@@ -31,44 +31,94 @@ defmodule TpRacerWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
 
+  attr :active, :atom,
+    default: nil,
+    values: [nil, :play, :leaderboard, :stats, :settings, :log_in, :sign_up],
+    doc: "which nav link to highlight"
+
+  attr :main_class, :any, default: nil, doc: "extra classes for the <main> element"
+
   slot :inner_block, required: true
+
+  slot :room_header,
+    doc: """
+    Replaces the nav bar with the big logo and these items on the right
+    (room code, player count, leave). Used on the room screens.
+    """
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
-      </div>
-      <div class="flex-none">
-        <ul class="flex flex-column px-1 space-x-4 items-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://phoenix.hexdocs.pm/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
-      </div>
-    </header>
+    <div class="mx-auto flex min-h-screen w-full max-w-[1280px] flex-col gap-8 px-6 py-9 sm:px-12">
+      <header :if={@room_header != []} class="flex flex-wrap items-center justify-between gap-6">
+        <.logo size="lg" />
+        <div class="flex flex-wrap items-center gap-3 font-silk text-lg">
+          {render_slot(@room_header)}
+        </div>
+      </header>
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
+      <nav
+        :if={@room_header == []}
+        aria-label="Main"
+        class="flex flex-wrap items-center justify-between gap-4 font-silk text-lg"
+      >
+        <.logo />
+        <ul class="m-0 flex list-none flex-wrap gap-7 p-0">
+          <li><.nav_link navigate={~p"/"} active={@active == :play}>Play</.nav_link></li>
+          <li>
+            <.nav_link navigate={~p"/leaderboard"} active={@active == :leaderboard}>
+              Leaderboard
+            </.nav_link>
+          </li>
+          <%= if @current_scope && @current_scope.user do %>
+            <li>
+              <.nav_link
+                navigate={~p"/stats/#{@current_scope.user.username}"}
+                active={@active == :stats}
+              >
+                {@current_scope.user.username}
+              </.nav_link>
+            </li>
+            <li>
+              <.nav_link navigate={~p"/users/settings"} active={@active == :settings}>
+                Settings
+              </.nav_link>
+            </li>
+            <li><.nav_link href={~p"/users/log-out"} method="delete">Log out</.nav_link></li>
+          <% else %>
+            <li>
+              <.nav_link navigate={~p"/users/log-in"} active={@active == :log_in}>Log in</.nav_link>
+            </li>
+            <li>
+              <.nav_link navigate={~p"/users/register"} active={@active == :sign_up}>
+                Sign up
+              </.nav_link>
+            </li>
+          <% end %>
+        </ul>
+      </nav>
+
+      <main class={["flex flex-1 flex-col gap-6", @main_class]}>
         {render_slot(@inner_block)}
-      </div>
-    </main>
+      </main>
+    </div>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :active, :boolean, default: false
+  attr :rest, :global, include: ~w(href navigate method)
+  slot :inner_block, required: true
+
+  defp nav_link(assigns) do
+    ~H"""
+    <.link
+      class={["no-underline", @active && "text-butter"]}
+      aria-current={@active && "page"}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </.link>
     """
   end
 
@@ -84,7 +134,11 @@ defmodule TpRacerWeb.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
+    <div
+      id={@id}
+      aria-live="polite"
+      class="fixed top-[84px] right-4 z-50 flex flex-col items-end gap-3 sm:right-12"
+    >
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
@@ -117,43 +171,6 @@ defmodule TpRacerWeb.Layouts do
         {gettext("Attempting to reconnect")}
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
-    </div>
-    """
-  end
-
-  @doc """
-  Provides dark vs light theme toggle based on themes defined in app.css.
-
-  See <head> in root.html.heex which applies the theme before page load.
-  """
-  def theme_toggle(assigns) do
-    ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="system"
-      >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
     </div>
     """
   end
