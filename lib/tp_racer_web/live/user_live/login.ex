@@ -40,7 +40,7 @@ defmodule TpRacerWeb.UserLive.Login do
             spellcheck="false"
           />
           <.button name={@form[:remember_me].name} value="true" class="uppercase">
-            ▸ Log in and stay logged in
+            <.arrow /> Log in and stay logged in
           </.button>
           <.button variant="secondary" class="text-xs uppercase">
             Log in only this time

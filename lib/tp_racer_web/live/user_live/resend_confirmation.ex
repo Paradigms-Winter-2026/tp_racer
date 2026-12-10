@@ -25,7 +25,7 @@ defmodule TpRacerWeb.UserLive.ResendConfirmation do
           />
 
           <.button phx-disable-with="Sending..." class="uppercase">
-            ▸ Send confirmation email
+            <.arrow /> Send confirmation email
           </.button>
         </.form>
 

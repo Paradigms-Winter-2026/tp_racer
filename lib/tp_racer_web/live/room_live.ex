@@ -426,7 +426,7 @@ defmodule TpRacerWeb.RoomLive do
             size="lg"
             class="mt-auto"
           >
-            ▸ START RACE
+            <.arrow scale={3} /> START RACE
           </.button>
         </.panel>
       </div>
@@ -438,7 +438,8 @@ defmodule TpRacerWeb.RoomLive do
     ~H"""
     <.panel aria-label="Race" class="flex flex-col gap-[18px] overflow-hidden px-6 pt-5 pb-6">
       <div class="flex justify-between pr-5 pl-[176px] font-silk text-sm text-dim">
-        <span>◂ TEAR FROM HERE</span><span>FINISH ▸</span>
+        <span class="flex items-center gap-2"><.arrow dir="left" /> TEAR FROM HERE</span>
+        <span class="flex items-center gap-2">FINISH <.arrow /></span>
       </div>
       <.lane
         :for={lane <- @lanes}
@@ -456,7 +457,7 @@ defmodule TpRacerWeb.RoomLive do
             for="type-box-locked"
             class="flex shrink-0 items-center gap-2.5 font-pixel text-xs text-mint"
           >
-            TYPE <.type_arrow />
+            TYPE <.arrow />
           </label>
           <input
             id="type-box-locked"
@@ -493,7 +494,7 @@ defmodule TpRacerWeb.RoomLive do
             for="type-box"
             class="flex shrink-0 items-center gap-2.5 font-pixel text-xs text-mint"
           >
-            TYPE <.type_arrow />
+            TYPE <.arrow />
           </label>
           <input
             id="type-box"
@@ -531,14 +532,6 @@ defmodule TpRacerWeb.RoomLive do
           </script>
         </div>
     <% end %>
-    """
-  end
-
-  defp type_arrow(assigns) do
-    ~H"""
-    <svg class="px block" width="6" height="10" viewBox="0 0 3 5" aria-hidden="true">
-      <path fill="currentColor" d="M0 0h1v5H0zM1 1h1v3H1zM2 2h1v1H2z" />
-    </svg>
     """
   end
 
@@ -597,7 +590,7 @@ defmodule TpRacerWeb.RoomLive do
           variant="butter"
           size="lg"
         >
-          ▸ PLAY AGAIN
+          <.arrow scale={3} /> PLAY AGAIN
         </.button>
         <div :if={!@host?} class="blink text-center font-silk text-sm text-blush">
           WAITING FOR THE HOST

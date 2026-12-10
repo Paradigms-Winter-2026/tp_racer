@@ -80,6 +80,27 @@ defmodule TpRacerWeb.ArcadeComponents do
     """
   end
 
+  @doc """
+  A pixel arrow in the text colour. `scale` is CSS px per sprite pixel.
+  """
+  attr :dir, :string, default: "right", values: ~w(right left)
+  attr :scale, :integer, default: 2
+  attr :class, :any, default: nil
+
+  def arrow(assigns) do
+    ~H"""
+    <svg
+      class={["px inline-block shrink-0", @dir == "left" && "-scale-x-100", @class]}
+      width={3 * @scale}
+      height={5 * @scale}
+      viewBox="0 0 3 5"
+      aria-hidden="true"
+    >
+      <path fill="currentColor" d="M0 0h1v5H0zM1 1h1v3H1zM2 2h1v1H2z" />
+    </svg>
+    """
+  end
+
   @doc "A dark CRT-style panel with scanlines and a rounded purple border."
   attr :class, :any, default: nil
   attr :tag, :string, default: "section"

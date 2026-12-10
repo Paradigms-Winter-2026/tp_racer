@@ -33,7 +33,7 @@ defmodule TpRacerWeb.UserLive.Confirmation do
           />
 
           <.button phx-disable-with="Confirming..." class="uppercase">
-            ▸ Set password and confirm
+            <.arrow /> Set password and confirm
           </.button>
         </.form>
       </.auth_shell>

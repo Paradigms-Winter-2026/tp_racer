@@ -37,7 +37,7 @@ defmodule TpRacerWeb.HomeLive do
             </div>
 
             <.button id="create-room" type="button" phx-click="create_room" size="lg">
-              ▸ CREATE A ROOM
+              <.arrow scale={3} /> CREATE A ROOM
             </.button>
 
             <.or_divider>OR JOIN A FRIEND</.or_divider>

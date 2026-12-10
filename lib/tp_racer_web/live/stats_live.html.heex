@@ -1,7 +1,7 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} active={@active}>
   <header class="flex flex-wrap items-end justify-between gap-4">
     <.user_info user_name={@user_name} />
-    <.button navigate={~p"/"} variant="butter">▸ RACE AGAIN</.button>
+    <.button navigate={~p"/"} variant="butter"><.arrow /> RACE AGAIN</.button>
   </header>
   <div class="flex flex-wrap gap-4">
     <.stat_card label="Games started" value={@tests_started} />

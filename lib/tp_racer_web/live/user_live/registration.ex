@@ -42,7 +42,7 @@ defmodule TpRacerWeb.UserLive.Registration do
           </p>
 
           <.button phx-disable-with="Sending link..." class="uppercase">
-            ▸ Email me a setup link
+            <.arrow /> Email me a setup link
           </.button>
         </.form>
 
