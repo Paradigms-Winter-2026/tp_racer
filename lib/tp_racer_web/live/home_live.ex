@@ -2,14 +2,13 @@ defmodule TpRacerWeb.HomeLive do
   @moduledoc """
   Home page: create a room or join one with an invite code.
 
-  UI only for now. `create_room` and `join_room` just navigate to a room
-  page so the screens can be clicked through; see the TODO(backend) notes.
+  Creating opens a room on the server and goes to it; joining checks the
+  code and goes to the room page, which does the actual join.
   """
   use TpRacerWeb, :live_view
 
   alias TpRacerWeb.GuestSession
   alias TpRacer.Games
-  alias TpRacer.Games.Player
 
   @impl true
   def mount(_params, session, socket) do
@@ -72,31 +71,22 @@ defmodule TpRacerWeb.HomeLive do
 
   @impl true
   def handle_event("create_room", _params, socket) do
-    # TODO(backend): create a room and navigate to its real code.
-
-    {:ok, invite_code} =
-      if Player.guest?(socket.assigns.player) do
-        guest = socket.assigns.player
-        Games.create_room(guest) |> IO.inspect()
-      else
-        player = socket.assigns.player
-        Games.create_room(player)
-      end
-
-    {:noreply, push_navigate(socket, to: ~p"/rooms/#{invite_code}")}
+    # The room page joins once it's connected; the room waits a minute for it.
+    case Games.create_room(socket.assigns.player) do
+      {:ok, code} -> {:noreply, push_navigate(socket, to: ~p"/rooms/#{code}")}
+      {:error, _reason} -> {:noreply, put_flash(socket, :error, "Couldn't create a room.")}
+    end
   end
 
   def handle_event("join_room", %{"join" => %{"code" => code}}, socket) do
-    # TODO(backend): check the room exists and isn't full; flash an error if not.
     code = code |> String.trim() |> String.upcase()
-    if Games.InviteCode.valid?(code) do
-      Games.Room.subscribe(code)
-      IO.inspect("----------------------------------------------")
-      Games.Room.join(code, socket.assigns.player) |> IO.inspect()
-      IO.inspect("----------------------------------------------")
+
+    # Joining happens on the room page, from its own process. Joining here
+    # would leave the room again as soon as this page navigates away.
+    if Games.InviteCode.valid?(code) and Games.Room.exists?(code) do
       {:noreply, push_navigate(socket, to: ~p"/rooms/#{code}")}
     else
-      {:noreply, socket}
+      {:noreply, put_flash(socket, :error, "Room not found.")}
     end
   end
 end

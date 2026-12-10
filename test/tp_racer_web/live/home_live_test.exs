@@ -4,6 +4,9 @@ defmodule TpRacerWeb.HomeLiveTest do
   import Phoenix.LiveViewTest
   import TpRacer.AccountsFixtures
 
+  alias TpRacer.Games
+  alias TpRacer.Games.{Player, Room}
+
   test "guests can create or join a room", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
@@ -31,10 +34,47 @@ defmodule TpRacerWeb.HomeLiveTest do
     assert view |> element("#player-name") |> render() =~ ~r/guest-[0-9a-f]{4}/
   end
 
-  test "joining a room goes to its page", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/")
+  describe "create room" do
+    test "as a guest, opens a room and goes to it", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
 
-    assert {:error, {:live_redirect, %{to: "/rooms/ABC123"}}} =
-             view |> form("#join-form", join: %{code: " abc123 "}) |> render_submit()
+      assert {:error, {:live_redirect, %{to: "/rooms/" <> code}}} =
+               view |> element("#create-room") |> render_click()
+
+      assert Room.exists?(code)
+    end
+
+    test "when logged in, opens a room hosted by the user", %{conn: conn} do
+      user = user_fixture()
+      {:ok, view, _html} = conn |> log_in_user(user) |> live(~p"/")
+
+      assert {:error, {:live_redirect, %{to: "/rooms/" <> code}}} =
+               view |> element("#create-room") |> render_click()
+
+      assert Room.snapshot(code).host_id == "user:#{user.id}"
+    end
+  end
+
+  describe "join room" do
+    test "goes to an open room's page", %{conn: conn} do
+      {:ok, code} = Games.create_room(Player.guest("host", "host"))
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert {:error, {:live_redirect, %{to: path}}} =
+               view
+               |> form("#join-form", join: %{code: " #{String.downcase(code)} "})
+               |> render_submit()
+
+      assert path == "/rooms/#{code}"
+    end
+
+    test "stays put when there's no such room", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      view |> form("#join-form", join: %{code: "ZZZZZZ"}) |> render_submit()
+
+      assert has_element?(view, "#join-form")
+      assert render(view) =~ "Room not found."
+    end
   end
 end
