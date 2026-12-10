@@ -13,93 +13,149 @@
    The heroicons installation itself is managed by your mix.exs */
 @plugin "../vendor/heroicons";
 
-/* daisyUI Tailwind Plugin. */
-@plugin "daisyui/packages/bundle/daisyui" {
-  themes: false;
-}
-
-/* daisyUI theme plugin.
-  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
-  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: oklch(30.33% 0.016 252.42);
-  --color-base-200: oklch(25.26% 0.014 253.1);
-  --color-base-300: oklch(20.15% 0.012 254.09);
-  --color-base-content: oklch(97.807% 0.029 256.847);
-  --color-primary: oklch(58% 0.233 277.117);
-  --color-primary-content: oklch(96% 0.018 272.314);
-  --color-secondary: oklch(58% 0.233 277.117);
-  --color-secondary-content: oklch(96% 0.018 272.314);
-  --color-accent: oklch(60% 0.25 292.717);
-  --color-accent-content: oklch(96% 0.016 293.756);
-  --color-neutral: oklch(37% 0.044 257.287);
-  --color-neutral-content: oklch(98% 0.003 247.858);
-  --color-info: oklch(58% 0.158 241.966);
-  --color-info-content: oklch(97% 0.013 236.62);
-  --color-success: oklch(60% 0.118 184.704);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "light";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
-  --color-base-100: oklch(98% 0 0);
-  --color-base-200: oklch(96% 0.001 286.375);
-  --color-base-300: oklch(92% 0.004 286.32);
-  --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(70% 0.213 47.604);
-  --color-primary-content: oklch(98% 0.016 73.684);
-  --color-secondary: oklch(55% 0.027 264.364);
-  --color-secondary-content: oklch(98% 0.002 247.839);
-  --color-accent: oklch(0% 0 0);
-  --color-accent-content: oklch(100% 0 0);
-  --color-neutral: oklch(44% 0.017 285.786);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(62% 0.214 259.815);
-  --color-info-content: oklch(97% 0.014 254.604);
-  --color-success: oklch(70% 0.14 182.503);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
-
 /* Add variants based on LiveView classes */
 @custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
-/* Use the data attribute for dark mode  */
-@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
-
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* This file is for your main application CSS */
+/* ---------------------------------------------------------------------------
+   TP Racer: pastel arcade theme
+   --------------------------------------------------------------------------- */
+
+/* Pixel fonts (SIL Open Font License), served from priv/static/fonts */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("/fonts/press-start-2p.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/silkscreen.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "VT323";
+  src: url("/fonts/vt323.woff2") format("woff2");
+  font-display: swap;
+}
+
+@theme {
+  /* headings, buttons, badges */
+  --font-pixel: "Press Start 2P", monospace;
+  /* small labels */
+  --font-silk: "Silkscreen", monospace;
+  /* body text and numbers */
+  --font-term: "VT323", monospace;
+
+  --color-ink: #1E1A33;      /* outlines, panel fill */
+  --color-night: #2A2546;    /* page background */
+  --color-panel: #3A3462;    /* chips, idle buttons */
+  --color-edge: #3D3669;     /* panel borders */
+  --color-rule: #4A4280;     /* dashed dividers */
+  --color-cream: #EDE7FF;    /* main text */
+  --color-mute: #B3AACF;     /* labels */
+  --color-dim: #7D74A6;      /* placeholders */
+  --color-mint: #8FE9E1;
+  --color-lilac: #B9A6F5;
+  --color-blush: #F7B2D0;
+  --color-butter: #FFE29A;
+  --color-typo: #C23B6B;     /* wrong letters, caret */
+  /* toilet paper */
+  --color-paper: #F4EBD8;
+  --color-paper-hi: #FFFDF7;
+  --color-perf: #E2CFAF;
+  --color-lead: #6E6680;     /* words printed on paper */
+}
+
+html, body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-night);
+  background-image:
+    linear-gradient(rgba(185, 166, 245, .09) 3px, transparent 3px),
+    linear-gradient(90deg, rgba(185, 166, 245, .09) 3px, transparent 3px);
+  background-size: 64px 64px;
+  color: var(--color-cream);
+  font-family: var(--font-term);
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+a { color: var(--color-mint); }
+a:hover { color: var(--color-butter); }
+
+/* chamfered (cut-corner) boxes */
+.cham { clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+.cham-s { clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+
+/* CRT scanlines on dark panels */
+.scan { background-image: repeating-linear-gradient(transparent 0 3px, rgba(255, 255, 255, .035) 3px 4px); }
+
+/* gradient title text with a hard black shadow */
+.grad {
+  background: linear-gradient(180deg, #F7B2D0 10%, #B9A6F5 55%, #8FE9E1 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(.15em .15em 0 #000);
+}
+
+/* crisp pixel art at any integer scale */
+.px { image-rendering: pixelated; shape-rendering: crispEdges; }
+
+.px-btn { transition: transform .08s, filter .08s; cursor: pointer; }
+.px-btn:hover { transform: translate(-2px, -2px); filter: brightness(1.08); }
+.px-btn:active { transform: translate(1px, 1px); }
+.px-btn:disabled { cursor: default; transform: none; filter: none; }
+
+.blink { animation: blink 1.2s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.caret { animation: caret 1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+
+.bob { animation: bob 1.6s steps(2) infinite; }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+
+.sway { animation: sway 2.6s ease-in-out infinite; transform-origin: top center; }
+@keyframes sway { 50% { transform: rotate(1.5deg); } }
+
+.pop { animation: pop 1s steps(4) infinite; }
+@keyframes pop { 0% { transform: scale(1.25); } 25% { transform: scale(1); } }
+
+/* a sheet ripping off the roll */
+.torn { animation: rip .8s ease-in forwards; transform-origin: top left; pointer-events: none; }
+@keyframes rip {
+  0% { transform: none; opacity: 1; }
+  15% { transform: translate(-4px, 3px) rotate(4deg); }
+  100% { transform: translate(-50px, 160px) rotate(26deg); opacity: 0; }
+}
+
+/* arcade tables (stats, leaderboard) */
+.arcade-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.arcade-table th {
+  font-family: var(--font-silk);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-mute);
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 3px dashed var(--color-rule);
+}
+.arcade-table td { font-size: 28px; padding: 10px 14px; border-bottom: 2px solid #2F2A52; }
+.arcade-table tbody tr:last-child td { border-bottom: none; }
+.arcade-table tbody tr:hover td { background: rgba(143, 233, 225, .06); }
+
+input::placeholder { color: var(--color-dim); }
+input:focus-visible, select:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--color-ink), 0 0 22px rgba(143, 233, 225, .45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .blink, .caret, .bob, .sway, .pop { animation: none; }
+  .torn { animation-duration: .01s; }
+}
