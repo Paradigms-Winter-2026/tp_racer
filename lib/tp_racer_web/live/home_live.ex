@@ -8,7 +8,7 @@ defmodule TpRacerWeb.HomeLive do
   use TpRacerWeb, :live_view
 
   alias TpRacerWeb.GuestSession
-  alias TpRacer.{Accounts, Games}
+  alias TpRacer.Games
   alias TpRacer.Games.Player
 
   @impl true
@@ -77,10 +77,10 @@ defmodule TpRacerWeb.HomeLive do
     {:ok, invite_code} =
       if Player.guest?(socket.assigns.player) do
         guest = socket.assigns.player
-        Games.create_room(Player.guest(guest.id, guest.name))
+        Games.create_room(guest) |> IO.inspect()
       else
         player = socket.assigns.player
-        Games.create_room(Player.from_user(player))
+        Games.create_room(player)
       end
 
     {:noreply, push_navigate(socket, to: ~p"/rooms/#{invite_code}")}
@@ -90,6 +90,10 @@ defmodule TpRacerWeb.HomeLive do
     # TODO(backend): check the room exists and isn't full; flash an error if not.
     code = code |> String.trim() |> String.upcase()
     if Games.InviteCode.valid?(code) do
+      Games.Room.subscribe(code)
+      IO.inspect("----------------------------------------------")
+      Games.Room.join(code, socket.assigns.player) |> IO.inspect()
+      IO.inspect("----------------------------------------------")
       {:noreply, push_navigate(socket, to: ~p"/rooms/#{code}")}
     else
       {:noreply, socket}
