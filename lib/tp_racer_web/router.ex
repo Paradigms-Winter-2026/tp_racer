@@ -70,6 +70,8 @@ defmodule TpRacerWeb.Router do
       live "/users/resend-confirmation", UserLive.ResendConfirmation, :new
       live "/leaderboard", LeaderboardLive
       live "/stats/:username", StatsLive
+      # Guests can play too, so this doesn't require a login
+      live "/rooms/:code", RoomLive
     end
 
     post "/users/log-in", UserSessionController, :create
