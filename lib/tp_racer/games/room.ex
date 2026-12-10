@@ -67,6 +67,10 @@ defmodule TpRacer.Games.Room do
   @max_players 8
   @word_counts [10, 25, 50, 100]
   @countdown_ms 3_000
+  # Once someone finishes, everyone else has this long before the round ends
+  @finish_grace_ms 30_000
+  # A round ends anyway after the time this WPM would need, even if no one finishes
+  @slowest_wpm 10
 
   # status is one of :lobby, :countdown, :racing, :finished
   defstruct code: nil,
@@ -77,8 +81,13 @@ defmodule TpRacer.Games.Room do
             word_count: 25,
             words: [],
             started_at: nil,
-            # Players who left during the current round, saved as DNF
-            left: []
+            # Players who left during the current round, by id, saved as DNF
+            # unless they finished first. They can rejoin until the round ends.
+            left: %{},
+            # Identifies the current round, so timers from an earlier round are ignored
+            round: nil,
+            countdown_ms: @countdown_ms,
+            finish_grace_ms: @finish_grace_ms
 
   # Client API
   @doc "Starts a room. Use `RoomSupervisor.open_room/2` instead"
@@ -140,7 +149,10 @@ defmodule TpRacer.Games.Room do
   def init(opts) do
     state = %__MODULE__{
       code: Keyword.fetch!(opts, :code),
-      host_id: Keyword.fetch!(opts, :host_id)
+      host_id: Keyword.fetch!(opts, :host_id),
+      # Shorter timings can be passed in, e.g. by tests
+      countdown_ms: Keyword.get(opts, :countdown_ms, @countdown_ms),
+      finish_grace_ms: Keyword.get(opts, :finish_grace_ms, @finish_grace_ms)
     }
 
     # Host needs to join; close room if no one does
@@ -155,6 +167,20 @@ defmodule TpRacer.Games.Room do
       Map.has_key?(state.players, player.id) ->
         # Same user again, swap for new pid
         state = replace_pid(state, player.id, pid)
+        {:reply, {:ok, to_snapshot(state)}, state}
+
+      # Back after a dropped connection (e.g. a LiveView reconnecting):
+      # rejoin the round in progress with the progress they had
+      state.status in [:countdown, :racing] and Map.has_key?(state.left, player.id) ->
+        {entry, left} = Map.pop(state.left, player.id)
+        entry = %{entry | pid: pid, monitor: Process.monitor(pid)}
+
+        state =
+          %{state | players: Map.put(state.players, player.id, entry), left: left}
+          |> recompute_rankings()
+
+        Logger.info("#{player.name} rejoined room #{state.code}")
+        broadcast_update(state)
         {:reply, {:ok, to_snapshot(state)}, state}
 
       # block new players if the race is going on
@@ -239,13 +265,14 @@ defmodule TpRacer.Games.Room do
           | status: :countdown,
             players: players,
             rankings: [],
-            left: [],
+            left: %{},
+            round: make_ref(),
             words: Words.random(state.word_count),
             # Same clock as Progress, so Progress.new(words, started_at) ignores early typing
-            started_at: System.system_time(:millisecond) + @countdown_ms
+            started_at: System.system_time(:millisecond) + state.countdown_ms
         }
 
-        Process.send_after(self(), :start_racing, @countdown_ms)
+        Process.send_after(self(), :start_racing, state.countdown_ms)
         Logger.info("room #{state.code} round starting")
         broadcast_update(state)
         {:reply, {:ok, to_snapshot(state)}, state}
@@ -268,6 +295,11 @@ defmodule TpRacer.Games.Room do
         {:reply, {:ok, to_snapshot(state)}, state}
 
       player ->
+        # The first finish starts the countdown for everyone else
+        if not anyone_finished?(state) do
+          Process.send_after(self(), {:end_round, state.round}, state.finish_grace_ms)
+        end
+
         finished_at = System.unique_integer([:monotonic])
 
         updated = %{
@@ -328,11 +360,22 @@ defmodule TpRacer.Games.Room do
   @impl true
   def handle_info(:start_racing, %{status: :countdown} = state) do
     state = %{state | status: :racing}
+    Process.send_after(self(), {:end_round, state.round}, round_limit_ms(state.word_count))
     broadcast_update(state)
     {:noreply, state}
   end
 
   def handle_info(:start_racing, state), do: {:noreply, state}
+
+  # Time's up (see @finish_grace_ms and @slowest_wpm): players still typing don't finish
+  def handle_info({:end_round, round}, %{status: :racing, round: round} = state) do
+    state = end_round(state)
+    broadcast_update(state)
+    {:noreply, state}
+  end
+
+  # From a round that has already ended
+  def handle_info({:end_round, _round}, state), do: {:noreply, state}
 
   @impl true
   def handle_info({:DOWN, reference, :process, _pid, _reason}, state) do
@@ -357,7 +400,7 @@ defmodule TpRacer.Games.Room do
     # storing all players who left to know who didnt finish
     left =
       if state.status in [:countdown, :racing] do
-        [player | state.left]
+        Map.put(state.left, player_id, player)
       else
         state.left
       end
@@ -368,11 +411,11 @@ defmodule TpRacer.Games.Room do
     |> maybe_end_round()
   end
 
-  # ends the race when all players are finished
+  # Ends the race when everyone still in the room has finished. That includes
+  # everyone having left, so results of players who finished and then left
+  # are still saved.
   defp maybe_end_round(%{status: :racing} = state) do
-    everyone_done? =
-      state.players != %{} and
-        Enum.all?(state.players, fn {_id, player} -> player.finished_at != nil end)
+    everyone_done? = Enum.all?(state.players, fn {_id, player} -> player.finished_at != nil end)
 
     if everyone_done?, do: end_round(state), else: state
   end
@@ -381,18 +424,29 @@ defmodule TpRacer.Games.Room do
 
   defp end_round(state) do
     Logger.info("room #{state.code} round finished")
-    save_round(state)
+
+    # A round no one finished has no results worth keeping
+    if anyone_finished?(state), do: save_round(state)
+
     %{state | status: :finished}
   end
 
+  defp anyone_finished?(state) do
+    Enum.any?(Map.values(state.players) ++ Map.values(state.left), &(&1.finished_at != nil))
+  end
+
+  defp round_limit_ms(word_count), do: div(word_count * 60_000, @slowest_wpm)
+
   defp save_round(state) do
     game = %{
+      # When the race began (after the countdown), on the same clock as play_ms
+      start_time: DateTime.from_unix!(state.started_at, :millisecond),
       word_count: state.word_count,
       character_count: Words.character_count(state.words)
     }
 
     players =
-      Enum.map(Map.values(state.players) ++ state.left, fn player ->
+      Enum.map(Map.values(state.players) ++ Map.values(state.left), fn player ->
         %{
           name: player.name,
           user_id: player.user_id,
