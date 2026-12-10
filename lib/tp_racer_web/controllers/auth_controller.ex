@@ -7,8 +7,9 @@ defmodule TpRacerWeb.AuthController do
 
   def request(conn, _params), do: conn
 
-  # Already logged in: link the provider account to the current user.
-  # This clause must come first so it matches before the sign-in one.
+  # Already logged in: re-authenticate with an account that's already linked,
+  # or link a new one. This clause must come first so it matches before the
+  # sign-in one.
   def callback(
         %{assigns: %{ueberauth_auth: auth, current_scope: %{user: %{} = user}}} = conn,
         _params
@@ -23,8 +24,16 @@ defmodule TpRacerWeb.AuthController do
         |> put_flash(:info, "Re-authenticated.")
         |> UserAuth.log_in_user(Accounts.get_user!(user_id))
 
+      # Linking adds a way to log in, so it needs a recent login, like the
+      # rest of Settings.
       nil ->
-        link_account(conn, user, auth)
+        if Accounts.sudo_mode?(user) do
+          link_account(conn, user, auth)
+        else
+          conn
+          |> put_flash(:error, "Log in again before linking an account.")
+          |> redirect(to: ~p"/users/log-in")
+        end
 
       _other_users_identity ->
         conn
