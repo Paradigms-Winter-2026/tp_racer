@@ -127,7 +127,7 @@ defmodule TpRacerWeb.LeaderboardComponents do
           {@rank}
         </span>
       </td>
-      <td>
+      <td class="uppercase">
         {@username}
         <span :if={@me?} class="font-silk text-xs text-mute">YOU</span>
       </td>
