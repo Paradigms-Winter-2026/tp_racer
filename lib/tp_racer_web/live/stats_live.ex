@@ -15,6 +15,8 @@ defmodule TpRacerWeb.StatsLive do
       socket
       |> assign(:player, user)
       |> assign(:user_name, user.username)
+      |> assign(:page_title, "#{user.username} stats")
+      |> assign(:active, own_page(socket.assigns.current_scope, user))
       |> assign(:tests_started, stats.tests_started)
       |> assign(:tests_completed, stats.tests_completed)
       |> assign(:time_typing, format_duration(stats.time_typing_ms))
@@ -36,6 +38,10 @@ defmodule TpRacerWeb.StatsLive do
 
     assign(socket, filter: filter, filtered_games: games)
   end
+
+  # Highlight the nav link only when you're looking at your own stats
+  defp own_page(%{user: %{id: id}}, %{id: id}), do: :stats
+  defp own_page(_scope, _user), do: nil
 
   # The Games stats functions only read `scope.user`. This scope is for the
   # player whose stats are shown, not the viewer (that's `@current_scope`).

@@ -1,10 +1,12 @@
-<Layouts.flash_group flash={@flash} />
-<div class="mx-50 flex flex-col">
-  <div class="flex flex-row rounded-lg gap-10 bg-slate-800">
+<Layouts.app flash={@flash} current_scope={@current_scope} active={@active}>
+  <header class="flex flex-wrap items-end justify-between gap-4">
     <.user_info user_name={@user_name} />
-    <.stat_card label="tests started" value={@tests_started} />
-    <.stat_card label="tests completed" value={@tests_completed} />
-    <.stat_card label="time typing" value={@time_typing} />
+    <.button navigate={~p"/"} variant="butter">▸ RACE AGAIN</.button>
+  </header>
+  <div class="flex flex-wrap gap-4">
+    <.stat_card label="Games started" value={@tests_started} />
+    <.stat_card label="Games completed" value={@tests_completed} color="lilac" />
+    <.stat_card label="Time typing" value={@time_typing} color="butter" />
   </div>
   <.games filtered_games={@filtered_games} filter={@filter} />
-</div>
+</Layouts.app>
