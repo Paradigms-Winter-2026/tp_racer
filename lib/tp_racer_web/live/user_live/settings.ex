@@ -8,75 +8,92 @@ defmodule TpRacerWeb.UserLive.Settings do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="text-center">
-        <.header>
-          Account Settings
-          <:subtitle>Manage your account email address and password settings</:subtitle>
-        </.header>
-      </div>
+    <Layouts.app flash={@flash} current_scope={@current_scope} active={:settings}>
+      <.auth_shell title="SETTINGS">
+        <.form
+          for={@email_form}
+          id="email_form"
+          phx-submit="update_email"
+          phx-change="validate_email"
+          class="flex items-end gap-3"
+        >
+          <div class="min-w-0 flex-1">
+            <.input
+              field={@email_form[:email]}
+              type="email"
+              label="Email"
+              autocomplete="username"
+              spellcheck="false"
+              required
+            />
+          </div>
+          <.button phx-disable-with="Changing..." class="h-14 shrink-0 px-[18px] text-xs uppercase">
+            Change Email
+          </.button>
+        </.form>
 
-      <.form for={@email_form} id="email_form" phx-submit="update_email" phx-change="validate_email">
-        <.input
-          field={@email_form[:email]}
-          type="email"
-          label="Email"
-          autocomplete="username"
-          spellcheck="false"
-          required
-        />
-        <.button variant="primary" phx-disable-with="Changing...">Change Email</.button>
-      </.form>
+        <div class="border-t-[3px] border-dashed border-rule"></div>
 
-      <div class="divider" />
-
-      <div class="flex gap-2">
-        <%= for {provider, label} <- [{"github", "GitHub"}, {"google", "Google"}] do %>
-          <.button variant="primary" href={~p"/auth/#{provider}"}>
+        <.label_text>Linked accounts</.label_text>
+        <div class="flex gap-3">
+          <.button
+            :for={
+              {provider, label, color} <- [
+                {"github", "GitHub", "lilac"},
+                {"google", "Google", "blush"}
+              ]
+            }
+            href={~p"/auth/#{provider}"}
+            variant={color}
+            class="flex-1 px-2 text-[11px] uppercase"
+          >
             {if provider in @linked_providers,
               do: "Link a different #{label} account",
               else: "Link #{label} account"}
           </.button>
-        <% end %>
-      </div>
+        </div>
 
-      <div class="divider" />
+        <div class="border-t-[3px] border-dashed border-rule"></div>
 
-      <.form
-        for={@password_form}
-        id="password_form"
-        action={~p"/users/update-password"}
-        method="post"
-        phx-change="validate_password"
-        phx-submit="update_password"
-        phx-trigger-action={@trigger_submit}
-      >
-        <input
-          name={@password_form[:email].name}
-          type="hidden"
-          id="hidden_user_email"
-          spellcheck="false"
-          value={@current_email}
-        />
-        <.input
-          field={@password_form[:password]}
-          type="password"
-          label="New password"
-          autocomplete="new-password"
-          spellcheck="false"
-          required
-        />
-        <.input
-          field={@password_form[:password_confirmation]}
-          type="password"
-          label="Confirm new password"
-          autocomplete="new-password"
-          spellcheck="false"
-        />
-        <.button variant="primary" phx-disable-with="Saving...">
-          Save Password
-        </.button>
-      </.form>
+        <.form
+          for={@password_form}
+          id="password_form"
+          action={~p"/users/update-password"}
+          method="post"
+          phx-change="validate_password"
+          phx-submit="update_password"
+          phx-trigger-action={@trigger_submit}
+          class="flex flex-col gap-3.5"
+        >
+          <input
+            name={@password_form[:email].name}
+            type="hidden"
+            id="hidden_user_email"
+            spellcheck="false"
+            value={@current_email}
+          />
+          <div class="flex flex-wrap gap-3 [&>*]:min-w-[200px] [&>*]:flex-1">
+            <.input
+              field={@password_form[:password]}
+              type="password"
+              label="New password"
+              autocomplete="new-password"
+              spellcheck="false"
+              required
+            />
+            <.input
+              field={@password_form[:password_confirmation]}
+              type="password"
+              label="Confirm new password"
+              autocomplete="new-password"
+              spellcheck="false"
+            />
+          </div>
+          <.button variant="butter" phx-disable-with="Saving..." class="uppercase">
+            Save Password
+          </.button>
+        </.form>
+      </.auth_shell>
     </Layouts.app>
     """
   end
@@ -107,6 +124,7 @@ defmodule TpRacerWeb.UserLive.Settings do
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:linked_providers, Accounts.list_linked_providers(user))
+      |> assign(:page_title, "Settings")
 
     {:ok, socket}
   end

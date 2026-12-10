@@ -22,7 +22,7 @@ defmodule TpRacerWeb.UserSessionControllerTest do
       # Now do a logged in request and assert on the menu
       conn = get(conn, ~p"/")
       response = html_response(conn, 200)
-      assert response =~ user.email
+      assert response =~ user.username
       assert response =~ ~p"/users/settings"
       assert response =~ ~p"/users/log-out"
     end

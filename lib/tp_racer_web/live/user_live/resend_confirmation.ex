@@ -7,18 +7,13 @@ defmodule TpRacerWeb.UserLive.ResendConfirmation do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Resend confirmation email
-            <:subtitle>
-              Enter your email and we'll send a new confirmation link if your account
-              isn't confirmed yet.
-            </:subtitle>
-          </.header>
-        </div>
-
-        <.form for={@form} id="resend_confirmation_form" phx-submit="send">
+      <.auth_shell title="RESEND CONFIRMATION EMAIL">
+        <.form
+          for={@form}
+          id="resend_confirmation_form"
+          phx-submit="send"
+          class="flex flex-col gap-3.5"
+        >
           <.input
             field={@form[:email]}
             type="email"
@@ -29,17 +24,15 @@ defmodule TpRacerWeb.UserLive.ResendConfirmation do
             phx-mounted={JS.focus()}
           />
 
-          <.button phx-disable-with="Sending..." class="btn btn-primary w-full">
-            Send confirmation email
+          <.button phx-disable-with="Sending..." class="uppercase">
+            <.arrow /> Send confirmation email
           </.button>
         </.form>
 
-        <p class="mt-4 text-center text-sm">
-          <.link navigate={~p"/users/log-in"} class="font-semibold text-brand hover:underline">
-            Back to log in
-          </.link>
-        </p>
-      </div>
+        <.form_footer>
+          <.link navigate={~p"/users/log-in"}>Back to log in</.link>
+        </.form_footer>
+      </.auth_shell>
     </Layouts.app>
     """
   end

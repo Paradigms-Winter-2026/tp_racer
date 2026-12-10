@@ -86,6 +86,7 @@ defmodule TpRacerWeb do
       import Phoenix.HTML
       # Core UI components
       import TpRacerWeb.CoreComponents
+      import TpRacerWeb.ArcadeComponents
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS

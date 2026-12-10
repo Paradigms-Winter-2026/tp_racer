@@ -8,12 +8,8 @@ defmodule TpRacerWeb.CoreComponents do
   with doc strings and declarative assigns. You may customize and style
   them in any way you want, based on your application growth and needs.
 
-  The foundation for styling is Tailwind CSS, a utility-first CSS framework,
-  augmented with daisyUI, a Tailwind CSS plugin that provides UI components
-  and themes. Here are useful references:
-
-    * [daisyUI](https://daisyui.com/docs/intro/) - a good place to get
-      started and see the available components.
+  Styling is hand-written Tailwind CSS using the pastel arcade theme
+  (colours and fonts) defined in `assets/css/app.css`. Here are useful references:
 
     * [Tailwind CSS](https://tailwindcss.com) - the foundational framework
       we build on. You will use it for layout, sizing, flexbox, grid, and
@@ -63,23 +59,36 @@ defmodule TpRacerWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class="toast toast-top toast-end z-50"
+      class="cursor-pointer"
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
-        @kind == :info && "alert-info",
-        @kind == :error && "alert-error"
+        "cham flex w-[min(440px,calc(100vw-32px))] items-center gap-3.5 bg-ink py-3.5 pr-3.5 pl-5 text-cream",
+        @kind == :info && "shadow-[inset_5px_0_0_var(--color-mint)]",
+        @kind == :error && "shadow-[inset_5px_0_0_var(--color-blush)]"
       ]}>
-        <.icon :if={@kind == :info} name="hero-information-circle" class="size-5 shrink-0" />
-        <.icon :if={@kind == :error} name="hero-exclamation-circle" class="size-5 shrink-0" />
-        <div>
-          <p :if={@title} class="font-semibold">{@title}</p>
+        <svg
+          class={[
+            "px w-3 h-7 shrink-0",
+            @kind == :info && "text-mint",
+            @kind == :error && "text-blush"
+          ]}
+          viewBox="0 0 6 7"
+          aria-hidden="true"
+        >
+          <path :if={@kind == :info} fill="currentColor" d="M2 0h2v2H2zM2 3h2v4H2z" />
+          <path :if={@kind == :error} fill="currentColor" d="M2 0h2v4H2zM2 5h2v2H2z" />
+        </svg>
+        <div class="flex-1 text-[26px] leading-none">
+          <p :if={@title} class="mb-1 font-silk text-sm text-mute">{@title}</p>
           <p>{msg}</p>
         </div>
-        <div class="flex-1" />
-        <button type="button" class="group self-start cursor-pointer" aria-label={gettext("close")}>
-          <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
+        <button
+          type="button"
+          class="px-btn shrink-0 p-1.5 font-pixel text-xs text-dim"
+          aria-label={gettext("close")}
+        >
+          X
         </button>
       </div>
     </div>
@@ -94,19 +103,40 @@ defmodule TpRacerWeb.CoreComponents do
       <.button>Send!</.button>
       <.button phx-click="go" variant="primary">Send!</.button>
       <.button navigate={~p"/"}>Home</.button>
+
+  Variants are the arcade colours: `primary` (mint), `secondary` (dark
+  panel), `butter`, `lilac` and `blush`. `size="sm"` makes a smaller,
+  tighter button. Passing `class` adds to the default classes.
   """
-  attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
-  attr :class, :any
-  attr :variant, :string, values: ~w(primary)
+  attr :rest, :global, include: ~w(href navigate patch method download name value disabled type)
+  attr :class, :any, default: nil
+  attr :variant, :string, default: "primary", values: ~w(primary secondary butter lilac blush)
+  attr :size, :string, default: "md", values: ~w(sm md lg)
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
+    colors = %{
+      "primary" => "bg-mint text-ink hover:text-ink",
+      "secondary" => "bg-panel text-cream hover:text-cream",
+      "butter" => "bg-butter text-ink hover:text-ink",
+      "lilac" => "bg-lilac text-ink hover:text-ink",
+      "blush" => "bg-blush text-ink hover:text-ink"
+    }
+
+    sizes = %{
+      "sm" => "cham-s px-3.5 py-3 text-[11px]",
+      "md" => "cham px-5 py-[18px] text-sm",
+      "lg" => "cham px-6 py-[22px] text-base"
+    }
 
     assigns =
-      assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
-      end)
+      assign(assigns, :class, [
+        "px-btn inline-flex items-center justify-center gap-2.5 border-0 text-center font-pixel leading-tight no-underline",
+        "disabled:opacity-40 phx-submit-loading:opacity-60",
+        Map.fetch!(colors, assigns.variant),
+        Map.fetch!(sizes, assigns.size),
+        assigns.class
+      ])
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
       ~H"""
@@ -212,8 +242,8 @@ defmodule TpRacerWeb.CoreComponents do
       end)
 
     ~H"""
-    <div class="fieldset mb-2">
-      <label for={@id}>
+    <div class="flex flex-col gap-1.5">
+      <label for={@id} class="flex items-center gap-3 font-silk text-sm text-mute">
         <input
           type="hidden"
           name={@name}
@@ -221,17 +251,15 @@ defmodule TpRacerWeb.CoreComponents do
           disabled={@rest[:disabled]}
           form={@rest[:form]}
         />
-        <span class="label">
-          <input
-            type="checkbox"
-            id={@id}
-            name={@name}
-            value="true"
-            checked={@checked}
-            class={@class || "checkbox checkbox-sm"}
-            {@rest}
-          />{@label}
-        </span>
+        <input
+          type="checkbox"
+          id={@id}
+          name={@name}
+          value="true"
+          checked={@checked}
+          class={@class || "size-5 accent-mint"}
+          {@rest}
+        />{@label}
       </label>
       <.error :for={msg <- @errors}>{msg}</.error>
     </div>
@@ -240,13 +268,17 @@ defmodule TpRacerWeb.CoreComponents do
 
   def input(%{type: "select"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
-      <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+    <div class="flex flex-col gap-1.5">
+      <label for={@id} class="flex flex-col gap-1.5">
+        <span :if={@label} class="font-silk text-sm uppercase text-mute">{@label}</span>
         <select
           id={@id}
           name={@name}
-          class={[@class || "w-full select", @errors != [] && (@error_class || "select-error")]}
+          class={[
+            @class ||
+              "cham box-border h-14 w-full border-4 bg-night px-4 font-term text-[28px] text-[#FFF6E6] read-only:opacity-70",
+            if(@errors != [], do: @error_class || "border-blush", else: "border-lilac")
+          ]}
           multiple={@multiple}
           {@rest}
         >
@@ -261,15 +293,16 @@ defmodule TpRacerWeb.CoreComponents do
 
   def input(%{type: "textarea"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
-      <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+    <div class="flex flex-col gap-1.5">
+      <label for={@id} class="flex flex-col gap-1.5">
+        <span :if={@label} class="font-silk text-sm uppercase text-mute">{@label}</span>
         <textarea
           id={@id}
           name={@name}
           class={[
-            @class || "w-full textarea",
-            @errors != [] && (@error_class || "textarea-error")
+            @class ||
+              "cham box-border min-h-28 w-full border-4 bg-night p-4 font-term text-[28px] text-[#FFF6E6]",
+            if(@errors != [], do: @error_class || "border-blush", else: "border-lilac")
           ]}
           {@rest}
         >{Phoenix.HTML.Form.normalize_value("textarea", @value)}</textarea>
@@ -282,17 +315,18 @@ defmodule TpRacerWeb.CoreComponents do
   # All other inputs text, datetime-local, url, password, etc. are handled here...
   def input(assigns) do
     ~H"""
-    <div class="fieldset mb-2">
-      <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+    <div class="flex flex-col gap-1.5">
+      <label for={@id} class="flex flex-col gap-1.5">
+        <span :if={@label} class="font-silk text-sm uppercase text-mute">{@label}</span>
         <input
           type={@type}
           name={@name}
           id={@id}
           value={Phoenix.HTML.Form.normalize_value(@type, @value)}
           class={[
-            @class || "w-full input",
-            @errors != [] && (@error_class || "input-error")
+            @class ||
+              "cham box-border h-14 w-full border-4 bg-night px-4 font-term text-[28px] text-[#FFF6E6] read-only:opacity-70",
+            if(@errors != [], do: @error_class || "border-blush", else: "border-lilac")
           ]}
           {@rest}
         />
@@ -305,8 +339,10 @@ defmodule TpRacerWeb.CoreComponents do
   # Helper used by inputs to generate form errors
   defp error(assigns) do
     ~H"""
-    <p class="mt-1.5 flex gap-2 items-center text-sm text-error">
-      <.icon name="hero-exclamation-circle" class="size-5" />
+    <p class="flex items-center gap-2 text-xl leading-none text-blush">
+      <svg class="px h-4 w-2 shrink-0" viewBox="0 0 2 7" aria-hidden="true">
+        <path fill="currentColor" d="M0 0h2v4H0zM0 5h2v2H0z" />
+      </svg>
       {render_slot(@inner_block)}
     </p>
     """
@@ -321,12 +357,12 @@ defmodule TpRacerWeb.CoreComponents do
 
   def header(assigns) do
     ~H"""
-    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-4"]}>
-      <div>
-        <h1 class="text-lg font-semibold leading-8">
+    <header class={[@actions != [] && "flex items-end justify-between gap-6", "pb-2"]}>
+      <div class="flex flex-col gap-3">
+        <h1 class="grad m-0 font-pixel text-[40px] leading-tight tracking-[3px]">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={@subtitle != []} class="text-[26px] leading-none text-mute">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -367,7 +403,7 @@ defmodule TpRacerWeb.CoreComponents do
       end
 
     ~H"""
-    <table class="table table-zebra">
+    <table class="arcade-table">
       <thead>
         <tr>
           <th :for={col <- @col}>{col[:label]}</th>
@@ -414,10 +450,10 @@ defmodule TpRacerWeb.CoreComponents do
 
   def list(assigns) do
     ~H"""
-    <ul class="list">
-      <li :for={item <- @item} class="list-row">
-        <div class="list-col-grow">
-          <div class="font-bold">{item.title}</div>
+    <ul class="flex flex-col gap-2">
+      <li :for={item <- @item}>
+        <div>
+          <div class="font-silk text-sm text-mute">{item.title}</div>
           <div>{render_slot(item)}</div>
         </div>
       </li>
