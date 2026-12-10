@@ -132,7 +132,7 @@ defmodule TpRacer.Games.Room do
   defp cast(code, message), do: GenServer.cast(via(code), message)
 
   @doc "Marks finished players and preserves their finish order"
-  # added stats which is :wpm, :play_ms, :characters_typed
+  # added stats which is :wpm, :play_ms, :characters_typed, :errors
   def finish(code, player_id, stats) do
     call(code, {:finish, player_id, stats})
   end
@@ -199,7 +199,8 @@ defmodule TpRacer.Games.Room do
           wpm: 0,
           finished_at: nil,
           play_ms: nil,
-          characters_typed: nil
+          characters_typed: nil,
+          errors: nil
         }
 
         state =
@@ -257,7 +258,8 @@ defmodule TpRacer.Games.Room do
                  wpm: 0,
                  finished_at: nil,
                  play_ms: nil,
-                 characters_typed: nil
+                 characters_typed: nil,
+                 errors: nil
              }}
           end)
 
@@ -309,6 +311,7 @@ defmodule TpRacer.Games.Room do
             wpm: stats.wpm,
             play_ms: stats.play_ms,
             characters_typed: stats.characters_typed,
+            errors: stats.errors,
             finished_at: finished_at
         }
 
@@ -457,7 +460,8 @@ defmodule TpRacer.Games.Room do
           name: player.name,
           user_id: player.user_id,
           play_ms: player.play_ms,
-          characters_typed: player.characters_typed
+          characters_typed: player.characters_typed,
+          errors: player.errors
         }
       end)
 
@@ -522,7 +526,8 @@ defmodule TpRacer.Games.Room do
             rank: Map.get(rank_by_id, id),
             # Set once the player finishes, for the results screen
             play_ms: player.play_ms,
-            characters_typed: player.characters_typed
+            characters_typed: player.characters_typed,
+            errors: player.errors
           }
         end)
     }

@@ -4,7 +4,7 @@ defmodule TpRacer.Games.RoundResults do
 
   Each entry is a map for one player:
 
-      %{name: "Ben", user_id: 7, play_ms: 30_000, characters_typed: 160}
+      %{name: "Ben", user_id: 7, play_ms: 30_000, characters_typed: 160, errors: 4}
 
   Guests have a `nil` `user_id`. Players who didn't finish have a `nil`
   `play_ms`.
@@ -34,8 +34,8 @@ defmodule TpRacer.Games.RoundResults do
   Returns the results to save: logged-in players only, keeping the ranking they
   earned against everyone, guests included.
 
-  Players who didn't finish have `play_ms`, `characters_typed` and `ranking` all
-  `nil`, as the database requires.
+  Players who didn't finish have `play_ms`, `characters_typed`, `errors` and
+  `ranking` all `nil`, as the database requires.
   """
   def to_save(players) do
     players
@@ -53,6 +53,8 @@ defmodule TpRacer.Games.RoundResults do
     end
   end
 
-  defp clear_unfinished(%{play_ms: nil} = player), do: %{player | characters_typed: nil}
+  defp clear_unfinished(%{play_ms: nil} = player),
+    do: %{player | characters_typed: nil, errors: nil}
+
   defp clear_unfinished(player), do: player
 end

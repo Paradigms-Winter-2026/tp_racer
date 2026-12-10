@@ -14,37 +14,36 @@ defmodule TpRacer.Games.GamePlayer do
     field :ranking, :integer
     # Including wrong ones
     field :characters_typed, :integer
+    # Wrong keystrokes among characters_typed (a wrong word still advances
+    # instead of trapping the player, so this can't be derived from
+    # characters_typed and the game's character_count alone)
+    field :errors, :integer
 
     # Can be derived:
-    # 	accuracy = game.character_count * 100.0 / characters_typed
+    # 	correct = characters_typed - errors
+    # 	accuracy = correct * 100.0 / characters_typed
     # 	raw WPM = (characters_typed / 5.0) / (play_ms / 60000.0)
-    # 	net WPM = (game.character_count / 5.0) / (play_ms / 60000.0)
+    # 	net WPM = (correct / 5.0) / (play_ms / 60000.0)
     # play_ms and ranking are never taken from the client:
     # `Games.finish_game/3` derives both on the server.
   end
 
   @doc """
-  Changeset for recording a finished game. Only `characters_typed` comes
-  from `attrs`; `play_ms` and `ranking` are derived on the server and passed
-  in by the context, and `game_id`/`user_id` are set by it too.
-
-  The `game` association must be loaded: `characters_typed` (which includes
-  mistakes) can never be less than the game's `character_count`.
+  Changeset for recording a finished game. Only `characters_typed` and
+  `errors` come from `attrs`; `play_ms` and `ranking` are derived on the
+  server and passed in by the context, and `game_id`/`user_id` are set by
+  it too.
   """
-  def result_changeset(
-        %__MODULE__{game: %TpRacer.Games.Game{character_count: character_count}} = game_player,
-        attrs,
-        play_ms,
-        ranking
-      ) do
+  def result_changeset(%__MODULE__{} = game_player, attrs, play_ms, ranking) do
     game_player
-    |> cast(attrs, [:characters_typed])
+    |> cast(attrs, [:characters_typed, :errors])
     |> put_change(:play_ms, play_ms)
     |> put_change(:ranking, ranking)
-    |> validate_required([:play_ms, :ranking, :characters_typed])
+    |> validate_required([:play_ms, :ranking, :characters_typed, :errors])
     |> validate_number(:play_ms, greater_than: 0)
     |> validate_number(:ranking, greater_than_or_equal_to: 1)
-    |> validate_number(:characters_typed, greater_than_or_equal_to: character_count)
+    |> validate_number(:characters_typed, greater_than_or_equal_to: 0)
+    |> validate_number(:errors, greater_than_or_equal_to: 0)
     |> check_constraint(:play_ms, name: :consistent_nullability)
     |> check_constraint(:play_ms,
       name: :game_players_result_immutable,

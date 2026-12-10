@@ -14,7 +14,7 @@ defmodule TpRacerWeb.RoomLive do
 
   import TpRacerWeb.RoomComponents
 
-  alias TpRacer.Games.{Progress, Room, Words}
+  alias TpRacer.Games.{Progress, Room}
   alias TpRacerWeb.GuestSession
 
   @max_players 8
@@ -181,7 +181,8 @@ defmodule TpRacerWeb.RoomLive do
           case Room.finish(code, player.id, %{
                  wpm: stats.wpm,
                  play_ms: stats.play_ms,
-                 characters_typed: stats.characters_typed
+                 characters_typed: stats.characters_typed,
+                 errors: stats.errors
                }) do
             {:ok, snapshot} -> apply_snapshot(socket, snapshot)
             _ -> socket
@@ -247,7 +248,6 @@ defmodule TpRacerWeb.RoomLive do
 
   defp refresh(%{assigns: %{status: :finished}} = socket) do
     %{snapshot: snapshot, me: me} = socket.assigns
-    char_count = Words.character_count(snapshot.words)
 
     rows =
       for p <- snapshot.players do
@@ -260,10 +260,7 @@ defmodule TpRacerWeb.RoomLive do
           ranking: p.rank,
           wpm: p.rank && round(p.wpm),
           # Same formula as Progress.stats/1
-          accuracy:
-            if(finished?,
-              do: "#{round(char_count * 100 / max(p.characters_typed, 1))}%"
-            ),
+          accuracy: if(finished?, do: "#{accuracy_pct(p.characters_typed, p.errors)}%"),
           time: if(finished?, do: clock(p.play_ms))
         }
       end
@@ -287,15 +284,23 @@ defmodule TpRacerWeb.RoomLive do
   defp my_wpm(%{assigns: %{progress: nil}}), do: 0
 
   defp my_wpm(%{assigns: %{progress: progress, started_at: started_at}}) do
-    done = progress.words |> Enum.take(progress.word_index) |> Words.character_count()
+    correct = max(progress.characters_typed - progress.errors, 0)
     ms = (progress.finished_at || now()) - started_at
-    if ms <= 0, do: 0, else: round(done / 5 / (ms / 60_000))
+    if ms <= 0, do: 0, else: round(correct / 5 / (ms / 60_000))
   end
 
   defp accuracy(%Progress{characters_typed: 0}), do: 100
 
   defp accuracy(%Progress{characters_typed: typed, errors: errors}),
-    do: max(0, round((typed - errors) / typed * 100))
+    do: accuracy_pct(typed, errors)
+
+  # Same formula as Progress.stats/1: errors are wrong keystrokes among
+  # characters_typed, since a wrong word still advances instead of trapping
+  # the player, so characters_typed alone can't tell correct from wrong.
+  defp accuracy_pct(characters_typed, errors) do
+    correct = max(characters_typed - errors, 0)
+    max(0, round(correct * 100 / max(characters_typed, 1)))
+  end
 
   defp clock(ms) do
     secs = div(ms, 1000)

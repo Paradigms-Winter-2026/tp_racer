@@ -13,11 +13,11 @@ defmodule TpRacer.Games.Progress do
 
   * Keystroke is a character added to input, backspace is free
     but retyping a char counts again; sort of penalty
-  * Typing a space submits a word e.g. like monkeytpe, but only
-    can progress once a word is correct.
+  * Typing a space submits a word e.g. like monkeytype: a wrong word still
+    advances instead of trapping the player, counted as an error. So
+    `characters_typed` alone doesn't say how much of it was correct -
+    `stats/1` uses `errors` for that.
   """
-
-  alias TpRacer.Games.Words
 
   defstruct words: [],
             word_index: 0,
@@ -76,15 +76,18 @@ defmodule TpRacer.Games.Progress do
   def stats(%__MODULE__{} = progress) do
     play_ms = max(progress.finished_at - progress.started_at, 1)
     minutes = play_ms / 60_000
-    char_count = Words.character_count(progress.words)
+    # A wrong word still advances (see `submit_word/2`), so finishing never
+    # guarantees every character typed was correct: base wpm/accuracy on
+    # what was actually typed correctly, not on the target text's length.
+    correct = max(progress.characters_typed - progress.errors, 0)
 
     %{
       play_ms: play_ms,
       characters_typed: progress.characters_typed,
       errors: progress.errors,
       raw_wpm: progress.characters_typed / 5 / minutes,
-      wpm: char_count / 5 / minutes,
-      accuracy: char_count * 100 / max(progress.characters_typed, 1)
+      wpm: correct / 5 / minutes,
+      accuracy: correct * 100 / max(progress.characters_typed, 1)
     }
   end
 

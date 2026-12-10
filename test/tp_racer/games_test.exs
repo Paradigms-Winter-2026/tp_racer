@@ -61,7 +61,7 @@ defmodule TpRacer.GamesTest do
       lobby_ended_at = DateTime.utc_now()
 
       {:ok, game} = Games.start_game(scope, game)
-      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160, errors: 0})
       finished_at = DateTime.utc_now()
 
       # The clock starts at start_game/2, not at create_game/2...
@@ -98,7 +98,7 @@ defmodule TpRacer.GamesTest do
       scope = user_scope_fixture()
       game = scope |> game_fixture() |> backdate_game(5_000)
 
-      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160, errors: 0})
 
       # Measured on the server, so allow for the time the call itself takes.
       assert player.play_ms in 5_000..6_000
@@ -114,7 +114,8 @@ defmodule TpRacer.GamesTest do
                Games.finish_game(scope, game, %{
                  "play_ms" => 1,
                  "ranking" => 5,
-                 "characters_typed" => 160
+                 "characters_typed" => 160,
+                 "errors" => 0
                })
 
       assert player.play_ms >= 5_000
@@ -129,9 +130,10 @@ defmodule TpRacer.GamesTest do
       {:ok, _} = Games.join_game(second, game)
       {:ok, _} = Games.join_game(third, game)
 
-      assert {:ok, %{ranking: 1} = a} = Games.finish_game(second, game, %{characters_typed: 160})
-      assert {:ok, %{ranking: 2} = b} = Games.finish_game(first, game, %{characters_typed: 160})
-      assert {:ok, %{ranking: 3} = c} = Games.finish_game(third, game, %{characters_typed: 160})
+      attrs = %{characters_typed: 160, errors: 0}
+      assert {:ok, %{ranking: 1} = a} = Games.finish_game(second, game, attrs)
+      assert {:ok, %{ranking: 2} = b} = Games.finish_game(first, game, attrs)
+      assert {:ok, %{ranking: 3} = c} = Games.finish_game(third, game, attrs)
 
       assert a.play_ms <= b.play_ms and b.play_ms <= c.play_ms
     end
@@ -145,23 +147,38 @@ defmodule TpRacer.GamesTest do
       assert [%{completed: false}] = Games.list_games(scope)
     end
 
-    test "rejects characters_typed below the game's character_count" do
+    test "requires errors" do
+      scope = user_scope_fixture()
+      game = started_game_fixture(scope)
+
+      assert {:error, changeset} = Games.finish_game(scope, game, %{characters_typed: 160})
+      assert %{errors: ["can't be blank"]} = errors_on(changeset)
+      assert [%{completed: false}] = Games.list_games(scope)
+    end
+
+    test "rejects a negative errors count" do
+      scope = user_scope_fixture()
+      game = started_game_fixture(scope)
+
+      assert {:error, changeset} =
+               Games.finish_game(scope, game, %{characters_typed: 160, errors: -1})
+
+      assert %{errors: ["must be greater than or equal to 0"]} = errors_on(changeset)
+    end
+
+    test "allows characters_typed below the game's character_count (a wrong word can skip ahead)" do
       scope = user_scope_fixture()
       game = started_game_fixture(scope, %{character_count: 150})
 
-      assert {:error, changeset} = Games.finish_game(scope, game, %{characters_typed: 149})
-      assert %{characters_typed: ["must be greater than or equal to 150"]} = errors_on(changeset)
-      assert [%{completed: false}] = Games.list_games(scope)
-
-      assert {:ok, %{characters_typed: 150}} =
-               Games.finish_game(scope, game, %{characters_typed: 150})
+      assert {:ok, %{characters_typed: 20, errors: 10}} =
+               Games.finish_game(scope, game, %{characters_typed: 20, errors: 10})
     end
 
     test "does not overwrite a recorded result" do
       scope = user_scope_fixture()
       game = started_game_fixture(scope)
 
-      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
+      assert {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160, errors: 0})
 
       assert {:error, :already_finished} =
                Games.finish_game(scope, game, %{characters_typed: 100})
@@ -174,7 +191,7 @@ defmodule TpRacer.GamesTest do
       scope = user_scope_fixture()
       game = started_game_fixture(scope)
 
-      {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160})
+      {:ok, player} = Games.finish_game(scope, game, %{characters_typed: 160, errors: 0})
 
       # Bypass the context's guard to exercise the database trigger directly.
       assert {:error, changeset} =
@@ -210,7 +227,8 @@ defmodule TpRacer.GamesTest do
       finished =
         finished_game_fixture(scope, %{character_count: 150}, %{
           play_ms: 60_000,
-          characters_typed: 200
+          characters_typed: 200,
+          errors: 50
         })
 
       unfinished = game_fixture(scope)
@@ -299,17 +317,17 @@ defmodule TpRacer.GamesTest do
   describe "RoundResults.to_save/1" do
     test "drops guests but keeps the ranking earned against them" do
       players = [
-        %{name: "guest", user_id: nil, play_ms: 10_000, characters_typed: 60},
-        %{name: "user", user_id: 1, play_ms: 20_000, characters_typed: 60}
+        %{name: "guest", user_id: nil, play_ms: 10_000, characters_typed: 60, errors: 0},
+        %{name: "user", user_id: 1, play_ms: 20_000, characters_typed: 60, errors: 0}
       ]
 
       assert [%{user_id: 1, ranking: 2}] = RoundResults.to_save(players)
     end
 
-    test "clears characters_typed for players who did not finish" do
-      players = [%{name: "u", user_id: 1, play_ms: nil, characters_typed: 12}]
+    test "clears characters_typed and errors for players who did not finish" do
+      players = [%{name: "u", user_id: 1, play_ms: nil, characters_typed: 12, errors: 3}]
 
-      assert [%{play_ms: nil, ranking: nil, characters_typed: nil}] =
+      assert [%{play_ms: nil, ranking: nil, characters_typed: nil, errors: nil}] =
                RoundResults.to_save(players)
     end
   end
@@ -320,9 +338,9 @@ defmodule TpRacer.GamesTest do
       slow = user_fixture()
 
       players = [
-        %{name: "guest", user_id: nil, play_ms: 5_000, characters_typed: 55},
-        %{name: "slow", user_id: slow.id, play_ms: 30_000, characters_typed: 60},
-        %{name: "winner", user_id: winner.id, play_ms: 20_000, characters_typed: 52}
+        %{name: "guest", user_id: nil, play_ms: 5_000, characters_typed: 55, errors: 0},
+        %{name: "slow", user_id: slow.id, play_ms: 30_000, characters_typed: 60, errors: 0},
+        %{name: "winner", user_id: winner.id, play_ms: 20_000, characters_typed: 52, errors: 0}
       ]
 
       assert {:ok, %Game{} = game} = Games.save_round(@game_attrs, players)
@@ -334,7 +352,7 @@ defmodule TpRacer.GamesTest do
 
     test "saves players who did not finish with null stats" do
       user = user_fixture()
-      players = [%{name: "afk", user_id: user.id, play_ms: nil, characters_typed: 3}]
+      players = [%{name: "afk", user_id: user.id, play_ms: nil, characters_typed: 3, errors: 1}]
 
       assert {:ok, game} = Games.save_round(@game_attrs, players)
 
@@ -343,7 +361,7 @@ defmodule TpRacer.GamesTest do
     end
 
     test "saves nothing when everyone is a guest" do
-      players = [%{name: "guest", user_id: nil, play_ms: 5_000, characters_typed: 55}]
+      players = [%{name: "guest", user_id: nil, play_ms: 5_000, characters_typed: 55, errors: 0}]
 
       assert {:ok, nil} = Games.save_round(@game_attrs, players)
       assert Repo.aggregate(Game, :count) == 0

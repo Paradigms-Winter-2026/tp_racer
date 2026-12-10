@@ -52,7 +52,9 @@ defmodule TpRacer.GamesFixtures do
   """
   def finished_game_fixture(scope, game_attrs \\ %{}, result_attrs \\ %{}) do
     game = started_game_fixture(scope, game_attrs)
-    result = Enum.into(result_attrs, %{play_ms: 30_000, ranking: 1, characters_typed: 160})
+
+    result =
+      Enum.into(result_attrs, %{play_ms: 30_000, ranking: 1, characters_typed: 160, errors: 0})
 
     {1, _} =
       Repo.update_all(

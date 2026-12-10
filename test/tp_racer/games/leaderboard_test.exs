@@ -22,7 +22,7 @@ defmodule TpRacer.Games.LeaderboardTest do
 
     game_with_players_fixture([
       {alice, %{play_ms: 60_000, characters_typed: 250, ranking: 1}},
-      {bob, %{play_ms: 120_000, characters_typed: 500, ranking: 2}}
+      {bob, %{play_ms: 120_000, characters_typed: 500, errors: 250, ranking: 2}}
     ])
 
     # Unfinished game for alice: must not affect her stats.
@@ -56,7 +56,7 @@ defmodule TpRacer.Games.LeaderboardTest do
 
     # carol is fastest but least accurate; alice and bob are identical.
     game_with_players_fixture([
-      {carol, %{play_ms: 30_000, characters_typed: 500, ranking: 1}},
+      {carol, %{play_ms: 30_000, characters_typed: 500, errors: 250, ranking: 1}},
       {alice, %{play_ms: 60_000, characters_typed: 250, ranking: 2}},
       {bob, %{play_ms: 60_000, characters_typed: 250, ranking: 3}}
     ])
