@@ -7,11 +7,14 @@ defmodule TpRacerWeb.HomeLive do
   """
   use TpRacerWeb, :live_view
 
+  alias TpRacerWeb.GuestSession
+
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
     {:ok,
      socket
      |> assign(:page_title, "Play")
+     |> assign(:player, GuestSession.player(socket.assigns.current_scope, session))
      |> assign(:join_form, to_form(%{"code" => ""}, as: :join))}
   end
 
@@ -29,7 +32,7 @@ defmodule TpRacerWeb.HomeLive do
 
           <.panel class="flex max-w-[560px] flex-col gap-[18px] px-7 py-6">
             <div class="font-silk text-sm text-mute">
-              PLAYER: <span id="player-name" class="text-mint">{player_name(@current_scope)}</span>
+              PLAYER: <span id="player-name" class="text-mint">{@player.name}</span>
             </div>
 
             <.button id="create-room" type="button" phx-click="create_room" size="lg">
@@ -76,7 +79,4 @@ defmodule TpRacerWeb.HomeLive do
     code = code |> String.trim() |> String.upcase()
     {:noreply, push_navigate(socket, to: ~p"/rooms/#{code}")}
   end
-
-  defp player_name(%{user: %{username: username}}), do: username
-  defp player_name(_scope), do: "GUEST"
 end

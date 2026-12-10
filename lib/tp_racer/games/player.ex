@@ -30,7 +30,9 @@ defmodule TpRacer.Games.Player do
   @doc "Returns `true` when the player has no account."
   def guest?(%__MODULE__{user_id: user_id}), do: user_id == nil
 
-  # TODO: switch to a username field once accounts have one.
+  # Falls back to the email's local part for maps without a username
+  defp display_name(%{username: username}) when is_binary(username), do: username
+
   defp display_name(user) do
     user.email
     |> String.split("@")

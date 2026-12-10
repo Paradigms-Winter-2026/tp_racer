@@ -19,7 +19,8 @@ defmodule TpRacerWeb.RoomLive do
 
   import TpRacerWeb.RoomComponents
 
-  alias TpRacer.Games.Words
+  alias TpRacer.Games.{Player, Words}
+  alias TpRacerWeb.GuestSession
 
   @max_players 8
   @word_counts [10, 25, 50, 100]
@@ -55,14 +56,18 @@ defmodule TpRacerWeb.RoomLive do
   ]
 
   @impl true
-  def mount(%{"code" => code}, _session, socket) do
+  def mount(%{"code" => code}, session, socket) do
+    # The real player (signed-in user or session guest), for the backend hookup
+    player = GuestSession.player(socket.assigns.current_scope, session)
+
     {:ok,
      socket
      |> assign(:page_title, "Room #{code}")
      |> assign(:code, String.upcase(code))
      |> assign(:word_counts, @word_counts)
      |> assign(:max_players, @max_players)
-     |> assign(:me, me(socket.assigns.current_scope))
+     |> assign(:player, player)
+     |> assign(:me, me(player))
      |> assign(:word_count, 25)
      |> assign(:dnf, [])}
   end
@@ -349,11 +354,10 @@ defmodule TpRacerWeb.RoomLive do
 
   defp now, do: System.system_time(:millisecond)
 
-  # TODO(backend): guests get their name from the guest session.
-  defp me(%{user: %{username: username}}),
-    do: %{id: "me", name: username, color: "#8FE9E1", guest?: false}
-
-  defp me(_scope), do: %{id: "me", name: "guest-7c21", color: "#8FE9E1", guest?: true}
+  # The demo lanes and DOM ids still key "you" as "me".
+  # TODO(backend): use `player.id` once the room server supplies the players.
+  defp me(%Player{} = player),
+    do: %{id: "me", name: player.name, color: "#8FE9E1", guest?: Player.guest?(player)}
 
   # -- render ---------------------------------------------------------------
 
