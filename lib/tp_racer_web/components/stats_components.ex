@@ -36,36 +36,37 @@ defmodule TpRacerWeb.StatsComponents do
   @doc """
     Row for a single game, displayed before the overall stat cards
   """
-  attr :wpm, :integer, required: true
-  attr :raw, :integer, required: true
-  attr :accuracy, :integer, required: true
-  attr :dt, :any, required: true
-  attr :colour, :string, required: true
+  attr :wpm, :float, default: nil
+  attr :raw, :float, default: nil
+  attr :accuracy, :float, default: nil
+
+  attr :dt, :map,
+    default: nil,
+    doc: "`%{date: ..., time: ...}`, or `nil` if the race never started"
+
   attr :index, :integer, required: true
 
   def game_info(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :colour,
-        unless(rem(assigns.index, 2) == 0,
-          do: "bg-slate-800",
-          else: ""
-        )
-      )
-
     ~H"""
-    <tr class={@colour}>
-      <td class="text-lg">{@wpm}</td>
-      <td class="text-lg">{@raw}</td>
-      <td class="text-lg">{@accuracy}</td>
+    <tr class={if rem(@index, 2) != 0, do: "bg-slate-800"}>
+      <td class="text-lg">{format_stat(@wpm)}</td>
+      <td class="text-lg">{format_stat(@raw)}</td>
+      <td class="text-lg">{format_stat(@accuracy, "%")}</td>
       <td class="text-md flex flex-col my-2">
-        <p class="text-lg">{@dt.date}</p>
-        <p class="text-sm">{@dt.time}</p>
+        <p :if={@dt} class="text-lg">{@dt.date}</p>
+        <p :if={@dt} class="text-sm">{@dt.time}</p>
+        <p :if={!@dt} class="text-lg">-</p>
       </td>
     </tr>
     """
   end
+
+  # Rounded to 1 decimal for display. `nil` (game not completed) shows as a dash.
+  defp format_stat(value, suffix \\ "")
+  defp format_stat(nil, _suffix), do: "-"
+
+  defp format_stat(value, suffix),
+    do: :erlang.float_to_binary(value, decimals: 1) <> suffix
 
   @doc """
     A table of games

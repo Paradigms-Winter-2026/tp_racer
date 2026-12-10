@@ -54,7 +54,6 @@ defmodule TpRacerWeb.Router do
       on_mount: [{TpRacerWeb.UserAuth, :require_authenticated}] do
       live "/users/settings", UserLive.Settings, :edit
       live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
-      live "/stats", StatsLive
     end
 
     post "/users/update-password", UserSessionController, :update_password
@@ -70,6 +69,7 @@ defmodule TpRacerWeb.Router do
       live "/users/confirm/:token", UserLive.Confirmation, :new
       live "/users/resend-confirmation", UserLive.ResendConfirmation, :new
       live "/leaderboard", LeaderboardLive
+      live "/stats/:username", StatsLive
     end
 
     post "/users/log-in", UserSessionController, :create
