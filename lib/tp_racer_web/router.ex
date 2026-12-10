@@ -67,7 +67,8 @@ defmodule TpRacerWeb.Router do
       on_mount: [{TpRacerWeb.UserAuth, :mount_current_scope}] do
       live "/users/register", UserLive.Registration, :new
       live "/users/log-in", UserLive.Login, :new
-      live "/users/log-in/:token", UserLive.Confirmation, :new
+      live "/users/confirm/:token", UserLive.Confirmation, :new
+      live "/users/resend-confirmation", UserLive.ResendConfirmation, :new
       live "/leaderboard", LeaderboardLive
     end
 

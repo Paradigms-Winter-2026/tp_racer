@@ -22,7 +22,6 @@ defmodule TpRacerWeb.UserLive.Registration do
           </.header>
         </div>
 
-        <%!-- TODO: Require password when registering --%>
         <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
           <.input
             field={@form[:email]}
@@ -45,21 +44,25 @@ defmodule TpRacerWeb.UserLive.Registration do
             required
           />
 
-          <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
-            Create an account
+          <p class="text-sm opacity-70 mb-4">
+            We’ll email you a link to set your password.
+          </p>
+
+          <.button phx-disable-with="Sending link..." class="btn btn-primary w-full">
+            Email me a setup link
           </.button>
-
-          <div class="divider">or</div>
-
-          <div class="space-y-4">
-            <.link href={~p"/auth/github"} class="btn btn-primary w-full">
-              Sign up with GitHub
-            </.link>
-            <.link href={~p"/auth/google"} class="btn btn-primary w-full">
-              Sign up with Google
-            </.link>
-          </div>
         </.form>
+
+        <div class="divider">or</div>
+
+        <div class="space-y-4">
+          <.link href={~p"/auth/github"} class="btn btn-primary w-full">
+            Sign up with GitHub
+          </.link>
+          <.link href={~p"/auth/google"} class="btn btn-primary w-full">
+            Sign up with Google
+          </.link>
+        </div>
       </div>
     </Layouts.app>
     """
@@ -82,17 +85,14 @@ defmodule TpRacerWeb.UserLive.Registration do
     case Accounts.register_user(user_params) do
       {:ok, user} ->
         {:ok, _} =
-          Accounts.deliver_login_instructions(
+          Accounts.deliver_user_confirmation_instructions(
             user,
-            &url(~p"/users/log-in/#{&1}")
+            &url(~p"/users/confirm/#{&1}")
           )
 
         {:noreply,
          socket
-         |> put_flash(
-           :info,
-           "An email was sent to #{user.email}, please access it to confirm your account."
-         )
+         |> put_flash(:info, "Check #{user.email} for a link to set your password.")
          |> push_navigate(to: ~p"/users/log-in")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
