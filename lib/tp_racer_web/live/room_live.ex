@@ -238,12 +238,12 @@ defmodule TpRacerWeb.RoomLive do
   end
 
   defp refresh(%{assigns: %{status: :finished}} = socket) do
-    %{snapshot: snapshot, me: me, progress: progress} = socket.assigns
-    stats = progress && Progress.stats(progress)
+    %{snapshot: snapshot, me: me} = socket.assigns
+    char_count = Words.character_count(snapshot.words)
 
     rows =
       for p <- snapshot.players do
-        mine? = p.id == me.id
+        finished? = p.rank != nil and p.play_ms != nil
 
         %{
           id: p.id,
@@ -251,18 +251,17 @@ defmodule TpRacerWeb.RoomLive do
           color: color(snapshot, p.id, me.id),
           ranking: p.rank,
           wpm: p.rank && round(p.wpm),
-          # Only your own accuracy and time are known here
-          accuracy: if(mine? and stats, do: "#{round(stats.accuracy)}%"),
-          time:
-            cond do
-              is_nil(p.rank) -> nil
-              mine? and stats -> clock(stats.play_ms)
-              true -> "—"
-            end
+          # Same formula as Progress.stats/1
+          accuracy:
+            if(finished?,
+              do: "#{round(char_count * 100 / max(p.characters_typed, 1))}%"
+            ),
+          time: if(finished?, do: clock(p.play_ms))
         }
       end
 
     {ranked, dnf} = Enum.split_with(rows, & &1.ranking)
+
     assign(socket, results: Enum.sort_by(ranked, & &1.ranking), dnf: dnf)
   end
 

@@ -519,7 +519,10 @@ defmodule TpRacer.Games.Room do
             progress: player.progress,
             wpm: player.wpm,
             finished: player.finished_at != nil,
-            rank: Map.get(rank_by_id, id)
+            rank: Map.get(rank_by_id, id),
+            # Set once the player finishes, for the results screen
+            play_ms: player.play_ms,
+            characters_typed: player.characters_typed
           }
         end)
     }

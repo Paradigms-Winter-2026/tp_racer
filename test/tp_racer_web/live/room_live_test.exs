@@ -20,6 +20,15 @@ defmodule TpRacerWeb.RoomLiveTest do
     code
   end
 
+  # Starts the race from the host's page and waits for the room to say it's
+  # racing. The broadcast reaches the page before the test, so it's up to date.
+  defp start_race(view, code) do
+    Room.subscribe(code)
+    view |> element("#start-race") |> render_click()
+    assert_receive {:room_updated, %{status: :racing}}
+    _ = render(view)
+  end
+
   # Waits until the room has handled everything sent to it so far
   defp sync(code) do
     [{pid, _}] = Registry.lookup(TpRacer.Games.RoomRegistry, code)
@@ -92,9 +101,7 @@ defmodule TpRacerWeb.RoomLiveTest do
     {:ok, view, _html} = live(conn, ~p"/rooms/#{code}")
 
     view |> element("#word-count-10") |> render_click()
-    view |> element("#start-race") |> render_click()
-    sync(code)
-    _ = render(view)
+    start_race(view, code)
 
     assert has_element?(view, "#type-box")
     words = Room.snapshot(code).words
@@ -109,6 +116,35 @@ defmodule TpRacerWeb.RoomLiveTest do
     assert has_element?(view, "#results")
     assert has_element?(view, "#my-place", "1ST PLACE")
     assert has_element?(view, "#play-again")
+  end
+
+  test "results show everyone's accuracy and time", %{conn: conn, player: player} do
+    code = open_room(player)
+    {:ok, view, _html} = live(conn, ~p"/rooms/#{code}")
+
+    other = Player.guest("other", "bread")
+    friend = spawn(fn -> Process.sleep(:infinity) end)
+    {:ok, _} = Room.join(code, other, friend)
+
+    view |> element("#word-count-10") |> render_click()
+    start_race(view, code)
+    words = Room.snapshot(code).words
+    chars = TpRacer.Games.Words.character_count(words)
+
+    # bread finishes first: 65s, with a few extra keystrokes (so not 100%)
+    {:ok, _} =
+      Room.finish(code, other.id, %{wpm: 40.0, play_ms: 65_000, characters_typed: chars + 5})
+
+    for {word, i} <- Enum.with_index(words) do
+      value = if i == length(words) - 1, do: word, else: word <> " "
+      view |> element("#type-box") |> render_hook("type", %{"value" => value})
+    end
+
+    sync(code)
+
+    row = view |> element("#result-guest-other") |> render()
+    assert row =~ "#{round(chars * 100 / (chars + 5))}%"
+    assert row =~ "1:05"
   end
 
   test "leaving the page leaves the room", %{conn: conn, player: player} do
