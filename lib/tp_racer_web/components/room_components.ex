@@ -114,9 +114,13 @@ defmodule TpRacerWeb.RoomComponents do
         <div class="text-sm text-mute">{lane_status(@player)}</div>
       </div>
 
+      <%!-- Sheets hug the roll when they fit. When they don't, `safe` pins
+           them to the left so the word being typed stays in view and the rest
+           run under the roll. The negative margin and matching padding give
+           the torn sheet room to fly off to the left without being clipped. --%>
       <div
-        class="flex min-w-0 flex-1 justify-end [overflow-x:clip]"
-        style={"margin-right: -#{18 * @s + 16}px"}
+        class="flex min-w-0 flex-1 [justify-content:safe_flex-end] [overflow-x:clip]"
+        style={"margin-left: -156px; padding-left: 156px; margin-right: -#{18 * @s + 16}px"}
       >
         <div
           :for={sheet <- @sheets}
@@ -125,7 +129,7 @@ defmodule TpRacerWeb.RoomComponents do
             "relative box-border flex shrink-0 items-center justify-center border-y-ink text-lead",
             sheet.torn? && "torn"
           ]}
-          style={"width: #{sheet.width}px; height: #{18 * @s}px; background: #{sheet.bg}; border-top-width: #{@s}px; border-bottom-width: #{@s}px; border-style: solid none; font-size: #{if @me?, do: 30, else: 20}px"}
+          style={"width: #{sheet.width}px; height: #{18 * @s}px; background: #{sheet.bg}; border-top-width: #{@s}px; border-bottom-width: #{@s}px; border-style: solid none; font-size: #{if @me?, do: 30, else: 20}px#{torn_offset(sheet)}"}
         >
           <div
             :if={!sheet.torn?}
@@ -171,6 +175,13 @@ defmodule TpRacerWeb.RoomComponents do
     </div>
     """
   end
+
+  # A torn sheet takes up no room, so the strip doesn't shift while it falls;
+  # it sits just left of the current sheet.
+  defp torn_offset(%{torn?: true, width: w}),
+    do: "; position: relative; left: -#{w}px; margin-right: -#{w}px"
+
+  defp torn_offset(_sheet), do: ""
 
   defp lane_status(%{ranking: rank}) when is_integer(rank), do: "#{ordinal(rank)} PLACE"
   defp lane_status(%{wpm: wpm}), do: "#{wpm} WPM"
