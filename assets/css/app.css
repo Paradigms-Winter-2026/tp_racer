@@ -87,8 +87,10 @@ body {
   line-height: 1.2;
 }
 
-a { color: var(--color-mint); }
-a:hover { color: var(--color-butter); }
+@layer base {
+  a { color: var(--color-mint); }
+  a:hover { color: var(--color-butter); }
+}
 
 /* chamfered (cut-corner) boxes */
 .cham { clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
