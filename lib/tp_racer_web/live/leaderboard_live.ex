@@ -8,9 +8,9 @@ defmodule TpRacerWeb.LeaderboardLive do
   # Each board: key used in events and DOM ids, title shown, and the field
   # passed to `Leaderboard.list_players/1` to sort by.
   @boards [
-    %{key: "wpm", title: "highest wpm", sort_by: :avg_wpm},
-    %{key: "accuracy", title: "highest accuracy", sort_by: :avg_accuracy},
-    %{key: "wins", title: "most wins", sort_by: :wins}
+    %{key: "wpm", title: "Highest WPM", sort_by: :avg_wpm},
+    %{key: "accuracy", title: "Accuracy", sort_by: :avg_accuracy},
+    %{key: "wins", title: "Most wins", sort_by: :wins}
   ]
   @board_keys Enum.map(@boards, & &1.key)
 
@@ -37,20 +37,30 @@ defmodule TpRacerWeb.LeaderboardLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div id="board-tabs" class="mb-4 flex gap-2">
-        <.board_tab
-          :for={board <- @boards}
-          board={board.key}
-          label={board.title}
-          active={board.key == @board.key}
+    <Layouts.app flash={@flash} current_scope={@current_scope} active={:leaderboard}>
+      <div class="flex flex-col gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-6">
+          <div class="flex flex-col gap-3">
+            <.header_title class="text-[44px]">HIGH SCORES</.header_title>
+            <.stars />
+          </div>
+          <div id="board-tabs" class="flex flex-wrap gap-2.5">
+            <.board_tab
+              :for={board <- @boards}
+              board={board.key}
+              label={board.title}
+              active={board.key == @board.key}
+            />
+          </div>
+        </div>
+        <.leaderboard
+          id={"#{@board.key}-leaderboard"}
+          title={@board.title}
+          entries={@entries}
+          stat={@board.sort_by}
+          me={@current_scope && @current_scope.user && @current_scope.user.username}
         />
       </div>
-      <.leaderboard
-        id={"#{@board.key}-leaderboard"}
-        title={@board.title}
-        entries={@entries}
-      />
     </Layouts.app>
     """
   end
